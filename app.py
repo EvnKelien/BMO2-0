@@ -4,10 +4,15 @@ Structure issue de la base Access BMO.accdb, enrichie du suivi des interventions
 Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
 """
 import csv
+import getpass
 import io
 import os
 import sqlite3
 import tempfile
+import threading
+import time
+import urllib.request
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 from functools import wraps
@@ -23,6 +28,68 @@ app = Flask(__name__)
 app.secret_key = "bmo2-local-secret-changez-moi"
 
 UTILISATEUR = "local"
+
+ADMIN_INITIAUX = {"tc33703", "lb22918"}
+
+
+def identifiant_session():
+    return (os.environ.get("BMO_USER") or getpass.getuser()).strip().lower()
+
+
+def utilisateur_courant():
+    if "utilisateur" in g:
+        return g.utilisateur
+    login = identifiant_session()
+    ligne = get_db().execute(
+        """SELECT U.USR_NOM, U.USR_PRENOM, U.USR_NOM_COMPLET, U.ATX_ID,
+                  D.ADMIN, D.VISIBILITE
+           FROM USER U
+           LEFT JOIN DROITS D ON UPPER(D.USR_LDAP) = UPPER(U.USR_LDAP)
+           WHERE UPPER(U.USR_LDAP) = ?""", (login.upper(),)).fetchone()
+    if login in ADMIN_INITIAUX:
+        u = {"login": login, "nom": login, "admin": True,
+             "atx_id": ligne["ATX_ID"] if ligne else None, "tout": True}
+    elif ligne is not None and ligne["ADMIN"]:
+        u = {"login": login,
+             "nom": ligne["USR_NOM_COMPLET"] or login, "admin": True,
+             "atx_id": ligne["ATX_ID"], "tout": True}
+    elif ligne is not None:
+        u = {"login": login,
+             "nom": ligne["USR_NOM_COMPLET"] or login, "admin": False,
+             "atx_id": ligne["ATX_ID"],
+             "tout": ligne["VISIBILITE"] == "tout"}
+    else:
+        u = None
+    g.utilisateur = u
+    return u
+
+
+def filtre_atx():
+    u = utilisateur_courant()
+    if u is None or u["admin"] or u["tout"]:
+        return None
+    return u["atx_id"] if u["atx_id"] is not None else -1
+
+
+def ldap_courant():
+    u = utilisateur_courant()
+    return u["login"] if u else identifiant_session()
+
+
+def exiger_admin():
+    u = utilisateur_courant()
+    if u is None or not u["admin"]:
+        abort(403)
+    return u
+
+
+@app.before_request
+def controler_acces():
+    if request.blueprint == "static" or request.endpoint is None:
+        return
+    if utilisateur_courant() is None:
+        return render_template("acces_refuse.html",
+                               login=identifiant_session()), 403
 
 
 def get_db():
@@ -182,6 +249,11 @@ def injecter_options():
     return {nom: (lambda n=nom: options(n)) for nom in SELECTS_ENGIN}
 
 
+@app.context_processor
+def injecter_utilisateur():
+    return {"courant": utilisateur_courant()}
+
+
 def referentiel_existant(slug):
     ref = REFERENTIELS.get(slug)
     if ref is None:
@@ -244,7 +316,7 @@ def maj_referentiel(slug, ligne_id):
     return redirect(url_for("referentiel", slug=slug))
 
 
-def requete_engins(filtres):
+def requete_engins(filtres, atx=None):
     sql = """SELECT BMO.*, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE,
                     UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE, STATUT.STA_LIBELLE,
                     ETAT.ETA_LIBELLE, VALIDATION.VAL_LIBELLE, BAREME.BAR_LIBELLE
@@ -273,12 +345,15 @@ def requete_engins(filtres):
         elif filtres.get(champ):
             sql += f" AND {colonne} = ?"
             params.append(filtres[champ])
+    if atx is not None:
+        sql += " AND UNITE.ATX_ID = ?"
+        params.append(atx)
     sql += " ORDER BY COALESCE(UNITE.UNI_LIBELLE, ''), BMO.BMO_MAR, BMO.BMO_MOD"
     return get_db().execute(sql, params).fetchall()
 
 
 def ligne_engin(engin_id):
-    engins = [e for e in requete_engins({}) if e["ID"] == engin_id]
+    engins = [e for e in requete_engins({}, filtre_atx()) if e["ID"] == engin_id]
     return engins[0] if engins else None
 
 
@@ -288,7 +363,7 @@ def enregistrer_histo_statut(bmo_id, sta_avant, sta_apres, commentaire=""):
             """INSERT INTO T_BMO_HISTO_STATUT
                (BMO_ID, HIS_DATE, HIS_LDAP, STA_AVANT, STA_APRES, HIS_COMMENTAIRE)
                VALUES (?, ?, ?, ?, ?, ?)""",
-            (bmo_id, now(), UTILISATEUR, sta_avant, sta_apres, commentaire))
+            (bmo_id, now(), ldap_courant(), sta_avant, sta_apres, commentaire))
 
 
 # Contrôles de cohérence avant enregistrement d'un engin,
@@ -305,6 +380,14 @@ FAMILLE_TRACTEUR = 9
 
 def valeurs_affichage(v):
     return {k: ("" if x is None else x) for k, x in v.items()}
+
+
+def sous_famille_incoherente(v):
+    if not v.get("SFA_ID") or not v.get("FAM_ID"):
+        return False
+    return get_db().execute(
+        "SELECT 1 FROM SOUS_FAMILLE WHERE SFA_ID = ? AND FAM_ID = ?",
+        (v["SFA_ID"], v["FAM_ID"])).fetchone() is None
 
 
 def champs_obligatoires_manquants(v):
@@ -412,31 +495,52 @@ def exporter_csv(entete, lignes):
 @app.route("/")
 def accueil():
     db = get_db()
+    atx = filtre_atx()
+    condition = " WHERE UNITE.ATX_ID = ?" if atx is not None else ""
+    params = [atx] if atx is not None else []
     par_statut = db.execute(
         """SELECT STATUT.STA_ID AS ID, STATUT.STA_LIBELLE, COUNT(*) AS n
            FROM BMO LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
+        + condition +
+        """
            GROUP BY STATUT.STA_ID, STATUT.STA_LIBELLE, STATUT.STA_TRI
-           ORDER BY STATUT.STA_TRI""").fetchall()
-    total = db.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]
+           ORDER BY STATUT.STA_TRI""", params).fetchall()
+    total = db.execute(
+        "SELECT COUNT(*) FROM BMO "
+        "LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID" + condition,
+        params).fetchone()[0]
     par_famille = db.execute(
         """SELECT FAMILLE.FAM_ID AS ID, COALESCE(FAMILLE.FAM_LIBELLE, 'Non renseignée') AS fam, COUNT(*) AS n
            FROM BMO LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID
-           GROUP BY FAMILLE.FAM_ID ORDER BY n DESC""").fetchall()
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
+        + condition +
+        """
+           GROUP BY FAMILLE.FAM_ID ORDER BY n DESC""", params).fetchall()
     interventions = db.execute(
         """SELECT INTERVENTION.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
                   TYPE_INTERVENTION.TYP_LIBELLE
            FROM INTERVENTION
            LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
-           LEFT JOIN TYPE_INTERVENTION ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID
-           ORDER BY INTERVENTION.INT_DATE DESC LIMIT 10""").fetchall()
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           LEFT JOIN TYPE_INTERVENTION ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID"""
+        + condition +
+        """
+           ORDER BY INTERVENTION.INT_DATE DESC LIMIT 10""", params).fetchall()
     releves = db.execute(
         """SELECT HCO.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT
            FROM HCO LEFT JOIN BMO ON BMO.ID = HCO.BMO_ID
-           ORDER BY HCO.HCO_DATE_HC DESC LIMIT 10""").fetchall()
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
+        + condition +
+        """
+           ORDER BY HCO.HCO_DATE_HC DESC LIMIT 10""", params).fetchall()
     cout_annee = db.execute(
         """SELECT SUM(INT_COUT) FROM INTERVENTION
-           WHERE strftime('%Y', INT_DATE) = ?""",
-        (datetime.now().strftime("%Y"),)).fetchone()[0] or 0
+           LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
+        + (condition + " AND strftime('%Y', INT_DATE) = ?" if atx is not None
+           else " WHERE strftime('%Y', INT_DATE) = ?"),
+        params + [datetime.now().strftime("%Y")]).fetchone()[0] or 0
     return render_template("dashboard.html", total=total, par_statut=par_statut,
                            par_famille=par_famille, interventions=interventions,
                            releves=releves, cout_annee=cout_annee)
@@ -447,7 +551,7 @@ def accueil():
 def engins():
     filtres = {c: request.args.get(c, "").strip()
                for c in ("q", "sta", "eta", "fam", "sfa", "uni", "val")}
-    liste = requete_engins(filtres)
+    liste = requete_engins(filtres, filtre_atx())
     return render_template("engins/liste.html", engins=liste, filtres=filtres)
 
 
@@ -463,8 +567,13 @@ def engin_nouveau():
                                    engin=valeurs_affichage(v),
                                    erreurs=[champ for champ, _ in manquants],
                                    titre="Nouvel engin"), 400
+        if sous_famille_incoherente(v):
+            flash("La sous-famille choisie ne correspond pas à la famille.", "erreur")
+            return render_template("engins/formulaire.html",
+                                   engin=valeurs_affichage(v), erreurs=["SFA_ID"],
+                                   titre="Nouvel engin"), 400
         v["DTIN"] = now()
-        v["LDAP_IN"] = UTILISATEUR
+        v["LDAP_IN"] = ldap_courant()
         cols = ", ".join(v)
         get_db().execute(
             f"INSERT INTO BMO ({cols}) VALUES ({', '.join('?' * len(v))})",
@@ -520,8 +629,14 @@ def engin_modifier(engin_id):
                                    engin=dict(valeurs_affichage(v), ID=engin_id),
                                    erreurs=[champ for champ, _ in manquants],
                                    titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}"), 400
+        if sous_famille_incoherente(v):
+            flash("La sous-famille choisie ne correspond pas à la famille.", "erreur")
+            return render_template("engins/formulaire.html",
+                                   engin=dict(valeurs_affichage(v), ID=engin_id),
+                                   erreurs=["SFA_ID"],
+                                   titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}"), 400
         v["DTUP"] = now()
-        v["LDAP_UP"] = UTILISATEUR
+        v["LDAP_UP"] = ldap_courant()
         set_parts = ", ".join(f"{c} = ?" for c in v)
         get_db().execute(f"UPDATE BMO SET {set_parts} WHERE ID = ?",
                          list(v.values()) + [engin_id])
@@ -535,6 +650,7 @@ def engin_modifier(engin_id):
 
 @app.route("/engins/<int:engin_id>/supprimer", methods=["POST"])
 def engin_supprimer(engin_id):
+    exiger_admin()
     db = get_db()
     db.execute("DELETE FROM INTERVENTION WHERE BMO_ID = ?", (engin_id,))
     db.execute("DELETE FROM HCO WHERE BMO_ID = ?", (engin_id,))
@@ -555,7 +671,7 @@ def engin_statut(engin_id):
     sta = int(nouveau) if nouveau else None
     get_db().execute(
         "UPDATE BMO SET STA_ID = ?, DTUP = ?, LDAP_UP = ? WHERE ID = ?",
-        (sta, now(), UTILISATEUR, engin_id))
+        (sta, now(), ldap_courant(), engin_id))
     enregistrer_histo_statut(engin_id, engin["STA_ID"], sta,
                              request.form.get("commentaire", "").strip())
     get_db().commit()
@@ -566,6 +682,8 @@ def engin_statut(engin_id):
 # ------------------------------------------------------------- compteurs horaires
 @app.route("/engins/<int:engin_id>/hco", methods=["POST"])
 def hco_ajouter(engin_id):
+    if ligne_engin(engin_id) is None:
+        abort(404)
     date = request.form.get("HCO_DATE_HC", "").strip()
     valeur = request.form.get("HCO_VALEUR_HC", "").strip()
     if not date or valeur == "":
@@ -576,11 +694,11 @@ def hco_ajouter(engin_id):
                DTIN, LDAP_IN) VALUES (?, ?, ?, ?, ?, ?)""",
             (engin_id, date, float(valeur.replace(",", ".")),
              request.form.get("HCO_COMMENTAIRE", "").strip() or None, now(),
-             UTILISATEUR))
+             ldap_courant()))
         get_db().execute(
             """UPDATE BMO SET BMO_DATEHC = ?, BMO_VALHA = ?, DTUP = ?, LDAP_UP = ?
                WHERE ID = ?""",
-            (date, float(valeur.replace(",", ".")), now(), UTILISATEUR, engin_id))
+            (date, float(valeur.replace(",", ".")), now(), ldap_courant(), engin_id))
         get_db().commit()
         flash("Relevé de compteur horaire enregistré.", "ok")
     return redirect(url_for("engin_detail", engin_id=engin_id))
@@ -588,9 +706,10 @@ def hco_ajouter(engin_id):
 
 @app.route("/hco/<int:hco_id>/supprimer", methods=["POST"])
 def hco_supprimer(hco_id):
+    exiger_admin()
     ligne = get_db().execute("SELECT BMO_ID FROM HCO WHERE HCO_ID = ?",
                              (hco_id,)).fetchone()
-    if ligne is None:
+    if ligne is None or ligne_engin(ligne["BMO_ID"]) is None:
         abort(404)
     get_db().execute("DELETE FROM HCO WHERE HCO_ID = ?", (hco_id,))
     get_db().commit()
@@ -607,9 +726,14 @@ def interventions():
                     BMO.BMO_SERIE, TYPE_INTERVENTION.TYP_LIBELLE
              FROM INTERVENTION
              LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
+             LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
              LEFT JOIN TYPE_INTERVENTION ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID
              WHERE 1=1"""
     params = []
+    atx = filtre_atx()
+    if atx is not None:
+        sql += " AND UNITE.ATX_ID = ?"
+        params.append(atx)
     if filtres["q"]:
         sql += """ AND (INTERVENTION.INT_LIBELLE LIKE ? OR INTERVENTION.INT_DESCRIPTION
                   LIKE ? OR INTERVENTION.INT_INTERVENANT LIKE ? OR BMO.BMO_MAR LIKE ?
@@ -655,7 +779,7 @@ def intervention_ajouter(engin_id):
          float(cout) if cout else None,
          request.form.get("INT_INTERVENANT", "").strip() or None,
          float(heures) if heures else None,
-         1 if request.form.get("INT_AVENIR") else 0, now(), UTILISATEUR))
+         1 if request.form.get("INT_AVENIR") else 0, now(), ldap_courant()))
     get_db().commit()
     flash("Intervention enregistrée.", "ok")
     return redirect(url_for("engin_detail", engin_id=engin_id))
@@ -666,7 +790,7 @@ def intervention_modifier(int_id):
     db = get_db()
     intervention = db.execute(
         "SELECT * FROM INTERVENTION WHERE INT_ID = ?", (int_id,)).fetchone()
-    if intervention is None:
+    if intervention is None or ligne_engin(intervention["BMO_ID"]) is None:
         abort(404)
     if request.method == "POST":
         date = request.form.get("INT_DATE", "").strip()
@@ -692,9 +816,10 @@ def intervention_modifier(int_id):
 
 @app.route("/interventions/<int:int_id>/supprimer", methods=["POST"])
 def intervention_supprimer(int_id):
+    exiger_admin()
     ligne = get_db().execute("SELECT BMO_ID FROM INTERVENTION WHERE INT_ID = ?",
                              (int_id,)).fetchone()
-    if ligne is None:
+    if ligne is None or ligne_engin(ligne["BMO_ID"]) is None:
         abort(404)
     get_db().execute("DELETE FROM INTERVENTION WHERE INT_ID = ?", (int_id,))
     get_db().commit()
@@ -705,11 +830,13 @@ def intervention_supprimer(int_id):
 # ------------------------------------------------------------------ référentiels
 @app.route("/referentiels")
 def referentiels():
+    exiger_admin()
     return render_template("referentiels/index.html", referentiels=REFERENTIELS)
 
 
 @app.route("/referentiels/<slug>", methods=["GET", "POST"])
 def referentiel(slug):
+    exiger_admin()
     ref = referentiel_existant(slug)
     if request.method == "POST":
         action = request.form.get("action", "ajouter")
@@ -749,7 +876,7 @@ def export(quoi):
                    e["BMO_MOD"], e["BMO_IMMAT"], e["BMO_SERIE"], e["UNI_LIBELLE"],
                    e["ATX_LIBELLE"], e["STA_LIBELLE"], e["ETA_LIBELLE"],
                    e["BMO_VALHA"], e["BMO_DATEHC"], e["VAL_LIBELLE"]]
-                  for e in requete_engins({})]
+                  for e in requete_engins({}, filtre_atx())]
         entete = ["N°", "Famille", "Sous-famille", "Marque", "Modèle",
                   "Immatriculation", "N° série", "Unité", "Agence", "Statut",
                   "État", "Compteur horaire", "Date relevé", "Validation"]
@@ -763,9 +890,12 @@ def export(quoi):
                                 BMO.BMO_IMMAT, TYPE_INTERVENTION.TYP_LIBELLE
                          FROM INTERVENTION
                          LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
+                         LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
                          LEFT JOIN TYPE_INTERVENTION
                               ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID
-                         ORDER BY INTERVENTION.INT_DATE""").fetchall()]
+                         WHERE 1=1"""
+                      + (" AND UNITE.ATX_ID = ?" if filtre_atx() is not None else ""),
+                      [filtre_atx()] if filtre_atx() is not None else []).fetchall()]
         entete = ["N°", "Date", "Marque", "Modèle", "Immatriculation", "Type",
                   "Intitulé", "Description", "Coût (€)", "Intervenant",
                   "Heures compteur", "À venir"]
@@ -774,9 +904,39 @@ def export(quoi):
     return exporter_csv(entete, lignes)
 
 
+# -------------------------------------------------------------------- utilisateurs
+@app.route("/utilisateurs", methods=["GET", "POST"])
+def utilisateurs():
+    exiger_admin()
+    if request.method == "POST":
+        ldap = request.form.get("ldap", "").strip()
+        if not ldap:
+            flash("Identifiant manquant.", "erreur")
+        else:
+            admin = 1 if request.form.get("admin") else 0
+            visibilite = "tout" if request.form.get("visibilite") == "tout" else "atx"
+            get_db().execute(
+                """INSERT INTO DROITS (USR_LDAP, ADMIN, VISIBILITE) VALUES (?, ?, ?)
+                   ON CONFLICT(USR_LDAP) DO UPDATE SET ADMIN = ?, VISIBILITE = ?""",
+                (ldap, admin, visibilite, admin, visibilite))
+            get_db().commit()
+            flash(f"Droits enregistrés pour {ldap}.", "ok")
+        return redirect(url_for("utilisateurs"))
+    lignes = get_db().execute(
+        """SELECT U.USR_LDAP, U.USR_NOM, U.USR_PRENOM, U.USR_NOM_COMPLET,
+                  ATX.ATX_LIBELLE, D.ADMIN, D.VISIBILITE
+           FROM USER U
+           LEFT JOIN ATX ON ATX.ATX_ID = U.ATX_ID
+           LEFT JOIN DROITS D ON UPPER(D.USR_LDAP) = UPPER(U.USR_LDAP)
+           ORDER BY U.USR_NOM""").fetchall()
+    return render_template("utilisateurs.html", lignes=lignes,
+                           admin_initiaux=ADMIN_INITIAUX)
+
+
 # ------------------------------------------------------------------------ import
 @app.route("/import", methods=["GET", "POST"])
 def importer():
+    exiger_admin()
     if request.method == "POST":
         fichier = request.files.get("fichier")
         if not fichier or not fichier.filename.lower().endswith((".xlsx", ".xlsm")):
@@ -797,8 +957,19 @@ def importer():
     return render_template("import.html")
 
 
+def ouvrir_navigateur_quand_pret():
+    for _ in range(180):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:5000/", timeout=1).read(1)
+            webbrowser.open("http://127.0.0.1:5000/")
+            return
+        except Exception:
+            time.sleep(1)
+
+
 if __name__ == "__main__":
     init_db()
+    threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
     conn = ouvrir_connexion()
     nb_engins = conn.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]
     conn.close()

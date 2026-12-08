@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accès refusé — BMO 2.0</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <a class="logo" href="{{ url_for('accueil') }}">🚜 BMO 2.0</a>
+</header>
+<main>
+  <div class="bandeau-alerte">
+    <strong>Accès refusé.</strong><br>
+    Votre identifiant Windows (<code>{{ login }}</code>) n'est pas enregistré dans la
+    table des utilisateurs de BMO 2.0.<br>
+    Contactez un administrateur (tc33703 ou lb22918) pour qu'il crée votre accès
+    dans la page <strong>Utilisateurs</strong>.
+  </div>
+</main>
+</body>
+</html>

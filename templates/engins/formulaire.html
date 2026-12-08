@@ -21,7 +21,7 @@
   <h2>Classement</h2>
   <div class="ligne">
     <label>Famille <span class="obligatoire" title="Champ obligatoire">*</span>
-      <select name="FAM_ID" required class="{{ 'manquant' if 'FAM_ID' in erreurs else '' }}">
+      <select name="FAM_ID" id="FAM_ID" required class="{{ 'manquant' if 'FAM_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for f in familles() %}
         <option value="{{ f['FAM_ID'] }}" {% if engin and engin['FAM_ID'] == f['FAM_ID'] %}selected{% endif %}>{{ f['FAM_LIBELLE'] }}</option>
@@ -29,10 +29,10 @@
       </select>
     </label>
     <label>Sous-famille <span class="obligatoire" title="Champ obligatoire">*</span>
-      <select name="SFA_ID" required class="{{ 'manquant' if 'SFA_ID' in erreurs else '' }}">
+      <select name="SFA_ID" id="SFA_ID" required class="{{ 'manquant' if 'SFA_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for s in sous_familles() %}
-        <option value="{{ s['SFA_ID'] }}" {% if engin and engin['SFA_ID'] == s['SFA_ID'] %}selected{% endif %}>{{ s['SFA_LIBELLE'] }}</option>
+        <option value="{{ s['SFA_ID'] }}" data-fam="{{ s['FAM_ID'] }}" {% if engin and engin['SFA_ID'] == s['SFA_ID'] %}selected{% endif %}>{{ s['SFA_LIBELLE'] }}</option>
         {% endfor %}
       </select>
     </label>

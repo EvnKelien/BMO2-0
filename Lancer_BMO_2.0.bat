@@ -56,7 +56,6 @@ echo.
 echo  IMPORTANT : laissez cette fenetre ouverte pendant l'utilisation.
 echo  Pour arreter l'application : fermez cette fenetre.
 echo.
-start "" /min cmd /c """%~dp0ouvrir_navigateur.bat"""
 python app.py
 
 echo.

@@ -64,13 +64,32 @@ exemple) vers un autre emplacement ; c'est la sauvegarde complète.
 | Gérer les listes (agences, unités, familles...) | Page **Référentiels** |
 | Exporter vers Excel | En haut de chaque page : « Export Engins (CSV) » ou « Interventions (CSV) » |
 
-## 4. Sauvegarde
+## 4. Profils et accès
+
+L'application reconnaît chaque personne par son **identifiant Windows** (elle
+compare la session ouverte avec la colonne LDAP de la table USER) :
+
+- **Administrateurs** (tc33703 et lb22918 au départ) : tout est possible —
+  supprimer des données, gérer les référentiels, importer la base et régler
+  les accès dans la page **Utilisateurs** ;
+- **Utilisateurs** : ils consultent et saisissent (engins, relevés,
+  interventions) mais ne suppriment rien et ne touchent pas aux
+  référentiels ; ils ne voient **que les données de leur ATX**, sauf si un
+  administrateur leur donne la visibilité « Toutes les données » dans la page
+  **Utilisateurs** ;
+- toute personne dont l'identifiant n'est pas dans la table USER se voit
+  refuser l'accès.
+
+La sous-famille proposée dans la fiche engin et la recherche dépend de la
+famille choisie, et le navigateur s'ouvre automatiquement au lancement.
+
+## 5. Sauvegarde
 
 Toutes vos données sont dans le fichier **`bmo2.db`**, à côté de l'application.
 Copiez-le de temps en temps sur une clé USB ou un emplacement réseau :
 c'est votre sauvegarde complète.
 
-## 5. Import de vos données (Excel)
+## 6. Import de vos données (Excel)
 
 ### L'application démarre mais elle est vide
 
@@ -101,7 +120,7 @@ mise à jour.
 
 ⚠️ La colonne `USR_MDP` (mots de passe) n'est jamais importée.
 
-## 6. Structure des données
+## 7. Structure des données
 
 Reprise de BMO.accdb :
 
@@ -118,7 +137,7 @@ Ajout BMO 2.0 :
 - `INTERVENTION` — suivi des interventions par engin (type, date, coût, intervenant)
 - `TYPE_INTERVENTION` — types d'intervention
 
-## 7. Démarrage manuel (sans le .bat)
+## 8. Démarrage manuel (sans le .bat)
 
 ```bash
 python -m venv .venv

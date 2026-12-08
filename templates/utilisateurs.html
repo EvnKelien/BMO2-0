@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titre %}Utilisateurs — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>Gestion des accès</h1>
+</div>
+
+<div class="bandeau-alerte">
+  Chaque personne est reconnue par son <strong>identifiant Windows</strong> (colonne
+  LDAP de la table USER). Un <strong>administrateur</strong> peut tout faire : supprimer des
+  données, gérer les référentiels, importer la base et régler les accès.
+  Un <strong>utilisateur</strong> consulte et saisit, mais ne supprime rien ; il ne voit que les
+  données de <strong>son ATX</strong>, sauf si vous lui donnez la visibilité « Toutes les données ».
+  Les administrateurs d'origine ({{ admin_initiaux|join(', ') }}) le restent toujours.
+</div>
+
+<table>
+  <thead><tr><th>Identifiant</th><th>Nom</th><th>ATX</th><th>Administrateur</th><th>Visibilité des données</th><th></th></tr></thead>
+  <tbody>
+    {% for u in lignes %}
+    <tr>
+      <form method="post">
+      <td><code>{{ u['USR_LDAP'] }}</code>
+        <input type="hidden" name="ldap" value="{{ u['USR_LDAP'] }}"></td>
+      <td>{{ u['USR_NOM_COMPLET'] or (u['USR_NOM'] ~ ' ' ~ (u['USR_PRENOM'] or '')) }}</td>
+      <td>{{ u['ATX_LIBELLE'] or '—' }}</td>
+      <td><input type="checkbox" name="admin" value="1"
+                 {% if u['ADMIN'] or u['USR_LDAP']|lower in admin_initiaux %}checked{% endif %}
+                 {% if u['USR_LDAP']|lower in admin_initiaux %}disabled{% endif %}></td>
+      <td>
+        <select name="visibilite">
+          <option value="atx" {% if (u['VISIBILITE'] or 'atx') == 'atx' %}selected{% endif %}>Son ATX seulement</option>
+          <option value="tout" {% if u['VISIBILITE'] == 'tout' %}selected{% endif %}>Toutes les données</option>
+        </select>
+      </td>
+      <td><button class="bouton mini" type="submit">Enregistrer</button></td>
+      </form>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

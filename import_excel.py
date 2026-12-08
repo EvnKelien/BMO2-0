@@ -135,6 +135,21 @@ def importer_excel(chemin, chemin_db=None):
         if chemin_db.exists():
             sauvegarde.write_bytes(chemin_db.read_bytes())
         chemin_db.write_bytes(temp_db.read_bytes())
+        if sauvegarde.exists():
+            ancienne = sqlite3.connect(sauvegarde)
+            try:
+                droits = ancienne.execute(
+                    "SELECT USR_LDAP, ADMIN, VISIBILITE FROM DROITS").fetchall()
+            except sqlite3.OperationalError:
+                droits = []
+            ancienne.close()
+            if droits:
+                nouvelle = sqlite3.connect(chemin_db)
+                nouvelle.executemany(
+                    "INSERT OR REPLACE INTO DROITS (USR_LDAP, ADMIN, VISIBILITE) "
+                    "VALUES (?, ?, ?)", droits)
+                nouvelle.commit()
+                nouvelle.close()
     return stats, sauvegarde
 
 

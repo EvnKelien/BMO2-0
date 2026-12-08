@@ -5,10 +5,12 @@
   <h1>{{ engin['BMO_MAR'] or 'Engin' }} {{ engin['BMO_MOD'] or '' }} <small style="color:var(--gris)">N° {{ engin['ID'] }}</small></h1>
   <div>
     <a class="bouton secondaire" href="{{ url_for('engin_modifier', engin_id=engin['ID']) }}">✎ Modifier la fiche</a>
+    {% if courant and courant.admin %}
     <form method="post" action="{{ url_for('engin_supprimer', engin_id=engin['ID']) }}"
           onsubmit="return confirm('Supprimer cet engin et tout son historique ?');">
       <button class="bouton danger" type="submit">Supprimer</button>
     </form>
+    {% endif %}
   </div>
 </div>
 
@@ -111,10 +113,12 @@
           <td>{% if i['INT_COUT'] is not none %}{{ '%.2f'|format(i['INT_COUT']) }} €{% endif %}</td>
           <td class="actions">
             <a class="bouton mini secondaire" href="{{ url_for('intervention_modifier', int_id=i['INT_ID']) }}">✎</a>
+            {% if courant and courant.admin %}
             <form method="post" action="{{ url_for('intervention_supprimer', int_id=i['INT_ID']) }}"
                   onsubmit="return confirm('Supprimer cette intervention ?');">
               <button class="bouton mini danger" type="submit">✕</button>
             </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -157,10 +161,12 @@
           <td>{{ r['HCO_VALEUR_HC'] }}</td>
           <td>{{ r['HCO_COMMENTAIRE'] or '' }}</td>
           <td class="actions">
+            {% if courant and courant.admin %}
             <form method="post" action="{{ url_for('hco_supprimer', hco_id=r['HCO_ID']) }}"
                   onsubmit="return confirm('Supprimer ce relevé ?');">
               <button class="bouton mini danger" type="submit">✕</button>
             </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}

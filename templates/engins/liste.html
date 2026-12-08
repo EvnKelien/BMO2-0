@@ -24,7 +24,7 @@
     <select id="sfa" name="sfa">
       <option value="">Toutes</option>
       {% for s in sous_familles() %}
-      <option value="{{ s['SFA_ID'] }}" {% if filtres.sfa == s['SFA_ID']|string %}selected{% endif %}>{{ s['SFA_LIBELLE'] }}</option>
+      <option value="{{ s['SFA_ID'] }}" data-fam="{{ s['FAM_ID'] }}" {% if filtres.sfa == s['SFA_ID']|string %}selected{% endif %}>{{ s['SFA_LIBELLE'] }}</option>
       {% endfor %}
     </select>
   </div>
