@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>Accueil — vue d'ensemble du parc</h1>
+  <a class="bouton" href="{{ url_for('engin_nouveau') }}">+ Ajouter un engin</a>
+</div>
+
+<div class="cartes">
+  <div class="carte totale">
+    <div class="valeur">{{ total }}</div>
+    <div class="libelle">Engins au parc</div>
+  </div>
+  {% for ligne in par_statut %}
+  <div class="carte">
+    <div class="valeur">{{ ligne['n'] }}</div>
+    <div class="libelle">{{ ligne['STA_LIBELLE'] or 'Statut non renseigné' }}</div>
+  </div>
+  {% endfor %}
+  <div class="carte">
+    <div class="valeur">{{ '%.0f'|format(cout_annee) }} €</div>
+    <div class="libelle">Coût des interventions cette année</div>
+  </div>
+</div>
+
+<div class="grille">
+  <div>
+    <h2>Dernières interventions</h2>
+    {% if interventions %}
+    <table>
+      <thead><tr><th>Date</th><th>Engin</th><th>Type</th><th>Coût</th></tr></thead>
+      <tbody>
+        {% for i in interventions %}
+        <tr>
+          <td>{{ i['INT_DATE']|frdate }}</td>
+          <td><a href="{{ url_for('engin_detail', engin_id=i['BMO_ID']) }}">{{ i['BMO_MAR'] }} {{ i['BMO_MOD'] }}</a></td>
+          <td>{{ i['TYP_LIBELLE'] or '—' }}</td>
+          <td>{% if i['INT_COUT'] is not none %}{{ '%.2f'|format(i['INT_COUT']) }} €{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Aucune intervention enregistrée pour le moment.</p>{% endif %}
+
+    <h2>Derniers relevés de compteur horaire</h2>
+    {% if releves %}
+    <table>
+      <thead><tr><th>Date</th><th>Engin</th><th>Heures</th></tr></thead>
+      <tbody>
+        {% for r in releves %}
+        <tr>
+          <td>{{ r['HCO_DATE_HC']|frdate }}</td>
+          <td><a href="{{ url_for('engin_detail', engin_id=r['BMO_ID']) }}">{{ r['BMO_MAR'] }} {{ r['BMO_MOD'] }}</a></td>
+          <td>{{ r['HCO_VALEUR_HC'] }} h</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Aucun relevé de compteur enregistré.</p>{% endif %}
+  </div>
+  <div>
+    <h2>Répartition par famille</h2>
+    {% if par_famille %}
+    <table>
+      <thead><tr><th>Famille</th><th>Nombre</th></tr></thead>
+      <tbody>
+        {% for f in par_famille %}
+        <tr><td>{{ f['fam'] }}</td><td>{{ f['n'] }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Le parc est vide : commencez par ajouter un engin.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

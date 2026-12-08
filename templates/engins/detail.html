@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block titre %}{{ engin['BMO_MAR'] }} {{ engin['BMO_MOD'] }} — GestiParc{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>{{ engin['BMO_MAR'] or 'Engin' }} {{ engin['BMO_MOD'] or '' }} <small style="color:var(--gris)">N° {{ engin['ID'] }}</small></h1>
+  <div>
+    <a class="bouton secondaire" href="{{ url_for('engin_modifier', engin_id=engin['ID']) }}">✎ Modifier la fiche</a>
+    <form method="post" action="{{ url_for('engin_supprimer', engin_id=engin['ID']) }}"
+          onsubmit="return confirm('Supprimer cet engin et tout son historique ?');">
+      <button class="bouton danger" type="submit">Supprimer</button>
+    </form>
+  </div>
+</div>
+
+<div class="cartes">
+  <div class="carte">
+    {% set lib = engin['STA_LIBELLE'] or 'Statut non renseigné' %}
+    <div class="valeur" style="font-size:17px">
+      {% if 'panne' in lib|lower %}<span class="badge rouge">{{ lib }}</span>
+      {% elif 'maintenance' in lib|lower %}<span class="badge orange">{{ lib }}</span>
+      {% elif 'service' in lib|lower %}<span class="badge vert">{{ lib }}</span>
+      {% else %}<span class="badge gris">{{ lib }}</span>{% endif %}
+    </div>
+    <div class="libelle">Statut actuel</div>
+  </div>
+  <div class="carte">
+    <div class="valeur">{% if engin['BMO_VALHA'] is not none %}{{ engin['BMO_VALHA'] }} h{% else %}—{% endif %}</div>
+    <div class="libelle">Compteur horaire{% if engin['BMO_DATEHC'] %} ({{ engin['BMO_DATEHC']|frdate }}){% endif %}</div>
+  </div>
+  <div class="carte">
+    <div class="valeur">{{ interventions|length }}</div>
+    <div class="libelle">Interventions enregistrées</div>
+  </div>
+  <div class="carte">
+    <div class="valeur">{{ '%.2f'|format(total_cout) }} €</div>
+    <div class="libelle">Coût total des interventions</div>
+  </div>
+</div>
+
+<div class="grille">
+  <div>
+    <h2>Fiche de l'engin</h2>
+    <table>
+      <tbody>
+        <tr><th style="width:200px">Famille / Sous-famille</th><td>{{ engin['FAM_LIBELLE'] or '—' }} / {{ engin['SFA_LIBELLE'] or '—' }}</td></tr>
+        <tr><th>Immatriculation</th><td>{{ engin['BMO_IMMAT'] or '—' }}</td></tr>
+        <tr><th>N° de série</th><td>{{ engin['BMO_SERIE'] or '—' }}</td></tr>
+        <tr><th>Blindage</th><td>{{ engin['BMO_BLINDAGE'] or '—' }}</td></tr>
+        <tr><th>Unité</th><td>{{ engin['UNI_LIBELLE'] or '—' }}</td></tr>
+        <tr><th>Agence (ATX)</th><td>{{ engin['ATX_LIBELLE'] or '—' }}</td></tr>
+        <tr><th>Site</th><td>{{ engin['BMO_SITE'] or '—' }}</td></tr>
+        <tr><th>Localisation</th><td>{{ engin['BMO_LOC'] or '—' }}</td></tr>
+        <tr><th>État du matériel</th><td>{{ engin['ETA_LIBELLE'] or '—' }}</td></tr>
+        <tr><th>Validation</th><td>{{ engin['VAL_LIBELLE'] or '—' }}{% if engin['BMO_OBSVAL'] %} — {{ engin['BMO_OBSVAL'] }}{% endif %}</td></tr>
+        <tr><th>Barème</th><td>{{ engin['BAR_LIBELLE'] or '—' }}</td></tr>
+        <tr><th>Heures / an</th><td>{{ engin['BMO_HEURES'] if engin['BMO_HEURES'] is not none else '—' }}</td></tr>
+        <tr><th>Fin de vie / remplacement</th><td>{{ engin['BMO_FIN'] or '—' }} / {{ engin['BMO_REMP'] if engin['BMO_REMP'] is not none else '—' }}</td></tr>
+        <tr><th>Immobilisation</th><td>{{ engin['BMO_IMMO'] or '—' }}</td></tr>
+        <tr><th>Ordre interne</th><td>{{ engin['BMO_OI'] or '—' }}</td></tr>
+        <tr><th>Observations</th><td>{{ engin['BMO_OBS'] or '—' }}</td></tr>
+        <tr><th>Créé le</th><td>{{ engin['DTIN'] or '—' }}{% if engin['LDAP_IN'] %} par {{ engin['LDAP_IN'] }}{% endif %}</td></tr>
+        <tr><th>Dernière modification</th><td>{{ engin['DTUP'] or '—' }}{% if engin['LDAP_UP'] %} par {{ engin['LDAP_UP'] }}{% endif %}</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Changer le statut</h2>
+    <form class="formulaire" method="post" action="{{ url_for('engin_statut', engin_id=engin['ID']) }}">
+      <div class="ligne">
+        <label>Nouveau statut
+          <select name="STA_ID">
+            {% for s in statuts() %}
+            <option value="{{ s['STA_ID'] }}" {% if engin['STA_ID'] == s['STA_ID'] %}selected{% endif %}>{{ s['STA_LIBELLE'] }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="pleine">Commentaire (optionnel) <input type="text" name="commentaire"></label>
+      </div>
+      <button class="bouton" type="submit">Mettre à jour le statut</button>
+    </form>
+
+    <h2>Historique des statuts</h2>
+    {% if histo %}
+    <table>
+      <thead><tr><th>Date</th><th>Avant</th><th>Après</th><th>Par</th><th>Commentaire</th></tr></thead>
+      <tbody>
+        {% for h in histo %}
+        <tr>
+          <td>{{ h['HIS_DATE'][:16] }}</td>
+          <td>{{ h['LIB_AVANT'] or '—' }}</td>
+          <td>{{ h['LIB_APRES'] or '—' }}</td>
+          <td>{{ h['HIS_LDAP'] or '—' }}</td>
+          <td>{{ h['HIS_COMMENTAIRE'] or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Aucun changement de statut enregistré.</p>{% endif %}
+  </div>
+
+  <div>
+    <h2>Interventions</h2>
+    {% if interventions %}
+    <table>
+      <thead><tr><th>Date</th><th>Type</th><th>Intitulé</th><th>Coût</th><th></th></tr></thead>
+      <tbody>
+        {% for i in interventions %}
+        <tr>
+          <td>{{ i['INT_DATE']|frdate }}{% if i['INT_AVENIR'] %} <span class="badge bleu">à venir</span>{% endif %}</td>
+          <td>{{ i['TYP_LIBELLE'] or '—' }}</td>
+          <td>{{ i['INT_LIBELLE'] or '—' }}{% if i['INT_INTERVENANT'] %}<br><small>par {{ i['INT_INTERVENANT'] }}</small>{% endif %}</td>
+          <td>{% if i['INT_COUT'] is not none %}{{ '%.2f'|format(i['INT_COUT']) }} €{% endif %}</td>
+          <td class="actions">
+            <a class="bouton mini secondaire" href="{{ url_for('intervention_modifier', int_id=i['INT_ID']) }}">✎</a>
+            <form method="post" action="{{ url_for('intervention_supprimer', int_id=i['INT_ID']) }}"
+                  onsubmit="return confirm('Supprimer cette intervention ?');">
+              <button class="bouton mini danger" type="submit">✕</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Aucune intervention enregistrée pour cet engin.</p>{% endif %}
+
+    <h2>Ajouter une intervention</h2>
+    <form class="formulaire" method="post" action="{{ url_for('intervention_ajouter', engin_id=engin['ID']) }}">
+      <div class="ligne">
+        <label>Type
+          <select name="TYP_ID">
+            <option value="">—</option>
+            {% for t in types_intervention() %}
+            <option value="{{ t['TYP_ID'] }}">{{ t['TYP_LIBELLE'] }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Date <input type="date" name="INT_DATE" required></label>
+        <label>Intitulé <input type="text" name="INT_LIBELLE" placeholder="Ex. : révision 500 h"></label>
+        <label>Coût (€) <input type="text" name="INT_COUT" placeholder="0.00"></label>
+        <label>Intervenant <input type="text" name="INT_INTERVENANT" placeholder="Nom, atelier, garage..."></label>
+        <label>Heures au compteur <input type="text" name="INT_HEURES" placeholder="Ex. : 1250"></label>
+        <label class="pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px">
+          <input type="checkbox" name="INT_AVENIR" value="1" style="width:auto"> Intervention planifiée (à venir)
+        </label>
+        <label class="pleine">Description <textarea name="INT_DESCRIPTION" rows="3"></textarea></label>
+      </div>
+      <button class="bouton" type="submit">Enregistrer l'intervention</button>
+    </form>
+
+    <h2>Relevés de compteur horaire</h2>
+    {% if hco %}
+    <table>
+      <thead><tr><th>Date</th><th>Valeur (h)</th><th>Commentaire</th><th></th></tr></thead>
+      <tbody>
+        {% for r in hco %}
+        <tr>
+          <td>{{ r['HCO_DATE_HC']|frdate }}</td>
+          <td>{{ r['HCO_VALEUR_HC'] }}</td>
+          <td>{{ r['HCO_COMMENTAIRE'] or '' }}</td>
+          <td class="actions">
+            <form method="post" action="{{ url_for('hco_supprimer', hco_id=r['HCO_ID']) }}"
+                  onsubmit="return confirm('Supprimer ce relevé ?');">
+              <button class="bouton mini danger" type="submit">✕</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Aucun relevé enregistré.</p>{% endif %}
+
+    <h2>Ajouter un relevé de compteur</h2>
+    <form class="formulaire" method="post" action="{{ url_for('hco_ajouter', engin_id=engin['ID']) }}">
+      <div class="ligne">
+        <label>Date du relevé <input type="date" name="HCO_DATE_HC" required></label>
+        <label>Valeur (heures) <input type="text" name="HCO_VALEUR_HC" required placeholder="Ex. : 1234"></label>
+        <label class="pleine">Commentaire <input type="text" name="HCO_COMMENTAIRE"></label>
+      </div>
+      <button class="bouton" type="submit">Enregistrer le relevé</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

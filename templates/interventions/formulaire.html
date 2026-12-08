@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block contenu %}
+<h1>{{ titre }}</h1>
+
+<form class="formulaire" method="post">
+  <div class="ligne">
+    <label>Type
+      <select name="TYP_ID">
+        <option value="">—</option>
+        {% for t in types_intervention() %}
+        <option value="{{ t['TYP_ID'] }}" {% if intervention['TYP_ID'] == t['TYP_ID'] %}selected{% endif %}>{{ t['TYP_LIBELLE'] }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Date <input type="date" name="INT_DATE" value="{{ intervention['INT_DATE'][:10] if intervention['INT_DATE'] }}" required></label>
+    <label>Intitulé <input type="text" name="INT_LIBELLE" value="{{ intervention['INT_LIBELLE'] or '' }}"></label>
+    <label>Coût (€) <input type="text" name="INT_COUT" value="{{ intervention['INT_COUT'] if intervention['INT_COUT'] is not none else '' }}"></label>
+    <label>Intervenant <input type="text" name="INT_INTERVENANT" value="{{ intervention['INT_INTERVENANT'] or '' }}"></label>
+    <label>Heures au compteur <input type="text" name="INT_HEURES" value="{{ intervention['INT_HEURES'] if intervention['INT_HEURES'] is not none else '' }}"></label>
+    <label class="pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px">
+      <input type="checkbox" name="INT_AVENIR" value="1" style="width:auto"
+             {% if intervention['INT_AVENIR'] %}checked{% endif %}> Intervention planifiée (à venir)
+    </label>
+    <label class="pleine">Description <textarea name="INT_DESCRIPTION" rows="4">{{ intervention['INT_DESCRIPTION'] or '' }}</textarea></label>
+  </div>
+  <div class="actions-bas">
+    <button class="bouton" type="submit">Enregistrer</button>
+    <a class="bouton secondaire" href="{{ url_for('engin_detail', engin_id=intervention['BMO_ID']) }}">Annuler</a>
+  </div>
+</form>
+{% endblock %}

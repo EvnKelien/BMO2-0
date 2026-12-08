@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block contenu %}
+<h1>Référentiels</h1>
+<p>Les listes utilisées dans l'application (agences, unités, familles d'engins, statuts...).</p>
+
+<table>
+  <thead><tr><th>Référentiel</th><th></th></tr></thead>
+  <tbody>
+    {% for slug, ref in referentiels.items() %}
+    <tr>
+      <td>{{ ref.libelle }}</td>
+      <td class="actions"><a class="bouton mini secondaire" href="{{ url_for('referentiel', slug=slug) }}">Ouvrir</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

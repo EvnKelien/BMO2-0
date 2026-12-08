@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>Interventions ({{ interventions|length }})</h1>
+</div>
+
+<form class="barre-filtres" method="get">
+  <div class="champ" style="flex:2">
+    <label for="q">Recherche (engin, intitulé, intervenant...)</label>
+    <input type="text" id="q" name="q" value="{{ filtres.q }}">
+  </div>
+  <div class="champ">
+    <label for="typ">Type</label>
+    <select id="typ" name="typ">
+      <option value="">Tous</option>
+      {% for t in types_intervention() %}
+      <option value="{{ t['TYP_ID'] }}" {% if filtres.typ == t['TYP_ID']|string %}selected{% endif %}>{{ t['TYP_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="champ">
+    <label for="du">Du</label>
+    <input type="date" id="du" name="du" value="{{ filtres.du }}">
+  </div>
+  <div class="champ">
+    <label for="au">Au</label>
+    <input type="date" id="au" name="au" value="{{ filtres.au }}">
+  </div>
+  <button class="bouton" type="submit">Filtrer</button>
+  <a class="bouton secondaire" href="{{ url_for('interventions') }}">Réinitialiser</a>
+</form>
+
+<p><strong>Coût total affiché : {{ '%.2f'|format(total) }} €</strong></p>
+
+{% if interventions %}
+<table>
+  <thead>
+    <tr><th>Date</th><th>Engin</th><th>Type</th><th>Intitulé</th>
+        <th>Intervenant</th><th>Coût</th><th>Heures</th></tr>
+  </thead>
+  <tbody>
+    {% for i in interventions %}
+    <tr>
+      <td>{{ i['INT_DATE']|frdate }}{% if i['INT_AVENIR'] %} <span class="badge bleu">à venir</span>{% endif %}</td>
+      <td><a href="{{ url_for('engin_detail', engin_id=i['BMO_ID']) }}">{{ i['BMO_MAR'] }} {{ i['BMO_MOD'] }}{% if i['BMO_IMMAT'] %} ({{ i['BMO_IMMAT'] }}){% endif %}</a></td>
+      <td>{{ i['TYP_LIBELLE'] or '—' }}</td>
+      <td>{{ i['INT_LIBELLE'] or '—' }}</td>
+      <td>{{ i['INT_INTERVENANT'] or '—' }}</td>
+      <td>{% if i['INT_COUT'] is not none %}{{ '%.2f'|format(i['INT_COUT']) }} €{% endif %}</td>
+      <td>{% if i['INT_HEURES'] is not none %}{{ i['INT_HEURES'] }} h{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="rien">Aucune intervention trouvée. Les interventions s'ajoutent depuis la fiche d'un engin.</p>
+{% endif %}
+{% endblock %}

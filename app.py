@@ -1,0 +1,663 @@
+"""GestiParc — application web locale de gestion du parc d'engins.
+
+Structure issue de la base Access BMO.accdb, enrichie du suivi des interventions.
+Lancement : python app.py  (ou double-clic sur Lancer_GestiParc.bat sous Windows)
+"""
+import csv
+import io
+from datetime import datetime
+from functools import wraps
+
+from flask import (Flask, Response, abort, flash, g, redirect, render_template,
+                   request, url_for)
+
+from database import get_db as ouvrir_connexion
+from database import init_db
+
+app = Flask(__name__)
+app.secret_key = "gestiparc-local-secret-changez-moi"
+
+UTILISATEUR = "local"
+
+
+def get_db():
+    if "db" not in g:
+        g.db = ouvrir_connexion()
+    return g.db
+
+
+@app.teardown_appcontext
+def fermer_connexion(exception):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def now():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+@app.template_filter("frdate")
+def frdate(value):
+    if not value:
+        return ""
+    try:
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+    except ValueError:
+        return value
+
+
+REFERENTIELS = {
+    "dt": {
+        "table": "DT", "libelle": "Directions Territoriales",
+        "champs": [("DT_LIBELLE", "Libellé", "texte")],
+        "colonnes": [("DT_ID", "N°"), ("DT_LIBELLE", "Libellé")],
+    },
+    "atx": {
+        "table": "ATX", "libelle": "Agences Travaux (ATX)",
+        "champs": [("ATX_LIBELLE", "Libellé", "texte"),
+                   ("DT_ID", "Direction territoriale", "fk:DT:DT_ID:DT_LIBELLE")],
+        "colonnes": [("ATX_ID", "N°"), ("ATX_LIBELLE", "Libellé"),
+                     ("DT_LIBELLE", "Direction territoriale")],
+        "jointures": ["LEFT JOIN DT ON DT.DT_ID = ATX.DT_ID"],
+    },
+    "unite": {
+        "table": "UNITE", "libelle": "Unités",
+        "champs": [("UNI_LIBELLE", "Libellé", "texte"),
+                   ("ATX_ID", "Agence (ATX)", "fk:ATX:ATX_ID:ATX_LIBELLE")],
+        "colonnes": [("UNI_ID", "N°"), ("UNI_LIBELLE", "Libellé"),
+                     ("ATX_LIBELLE", "Agence")],
+        "jointures": ["LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID"],
+    },
+    "famille": {
+        "table": "FAMILLE", "libelle": "Familles d'engins",
+        "champs": [("FAM_CODE", "Code", "texte"),
+                   ("FAM_LIBELLE", "Libellé", "texte"),
+                   ("FAM_TRI", "Ordre d'affichage", "nombre")],
+        "colonnes": [("FAM_ID", "N°"), ("FAM_CODE", "Code"),
+                     ("FAM_LIBELLE", "Libellé"), ("FAM_TRI", "Ordre")],
+        "ordre": "FAM_TRI",
+    },
+    "sous_famille": {
+        "table": "SOUS_FAMILLE", "libelle": "Sous-familles d'engins",
+        "champs": [("FAM_ID", "Famille", "fk:FAMILLE:FAM_ID:FAM_LIBELLE"),
+                   ("SFA_CODE", "Code", "texte"),
+                   ("SFA_LIBELLE", "Libellé", "texte"),
+                   ("SFA_TRI", "Ordre d'affichage", "nombre")],
+        "colonnes": [("SFA_ID", "N°"), ("FAM_LIBELLE", "Famille"),
+                     ("SFA_CODE", "Code"), ("SFA_LIBELLE", "Libellé")],
+        "jointures": ["LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = SOUS_FAMILLE.FAM_ID"],
+        "ordre": "SOUS_FAMILLE.SFA_TRI",
+    },
+    "etat": {
+        "table": "ETAT", "libelle": "États du matériel",
+        "champs": [("ETA_LIBELLE", "Libellé", "texte"),
+                   ("ETA_TRI", "Ordre d'affichage", "nombre")],
+        "colonnes": [("ETA_ID", "N°"), ("ETA_LIBELLE", "Libellé"), ("ETA_TRI", "Ordre")],
+        "ordre": "ETA_TRI",
+    },
+    "statut": {
+        "table": "STATUT", "libelle": "Statuts",
+        "champs": [("STA_LIBELLE", "Libellé", "texte"),
+                   ("STA_TRI", "Ordre d'affichage", "nombre")],
+        "colonnes": [("STA_ID", "N°"), ("STA_LIBELLE", "Libellé"), ("STA_TRI", "Ordre")],
+        "ordre": "STA_TRI",
+    },
+    "validation": {
+        "table": "VALIDATION", "libelle": "Validations",
+        "champs": [("VAL_LIBELLE", "Libellé", "texte"),
+                   ("VAL_TRI", "Ordre d'affichage", "nombre")],
+        "colonnes": [("VAL_ID", "N°"), ("VAL_LIBELLE", "Libellé"), ("VAL_TRI", "Ordre")],
+        "ordre": "VAL_TRI",
+    },
+    "bareme": {
+        "table": "BAREME", "libelle": "Barèmes",
+        "champs": [("BAR_CODE", "Code", "texte"),
+                   ("BAR_LIBELLE", "Libellé", "texte"),
+                   ("ATX_ID", "Agence (ATX)", "fk:ATX:ATX_ID:ATX_LIBELLE"),
+                   ("BAR_ACTIF", "Actif (1 = oui)", "nombre")],
+        "colonnes": [("BAR_ID", "N°"), ("BAR_CODE", "Code"), ("BAR_LIBELLE", "Libellé"),
+                     ("ATX_LIBELLE", "Agence"), ("BAR_ACTIF", "Actif")],
+        "jointures": ["LEFT JOIN ATX ON ATX.ATX_ID = BAREME.ATX_ID"],
+        "ordre": "BAREME.BAR_CODE",
+    },
+    "type_intervention": {
+        "table": "TYPE_INTERVENTION", "libelle": "Types d'intervention",
+        "champs": [("TYP_LIBELLE", "Libellé", "texte")],
+        "colonnes": [("TYP_ID", "N°"), ("TYP_LIBELLE", "Libellé")],
+    },
+    "user": {
+        "table": "USER", "libelle": "Utilisateurs / intervenants",
+        "champs": [("USR_LDAP", "Identifiant (LDAP)", "texte"),
+                   ("USR_NOM", "Nom", "texte"),
+                   ("USR_PRENOM", "Prénom", "texte"),
+                   ("ATX_ID", "Agence (ATX)", "fk:ATX:ATX_ID:ATX_LIBELLE"),
+                   ("USR_HAB", "Habilitations", "texte")],
+        "colonnes": [("USR_ID", "N°"), ("USR_NOM_COMPLET", "Nom complet"),
+                     ("USR_LDAP", "LDAP"), ("ATX_LIBELLE", "Agence"),
+                     ("USR_HAB", "Habilitations")],
+        "jointures": ["LEFT JOIN ATX ON ATX.ATX_ID = USER.ATX_ID"],
+        "ordre": "USER.USR_NOM",
+    },
+}
+
+SELECTS_ENGIN = {
+    "familles": "SELECT FAM_ID, FAM_LIBELLE FROM FAMILLE ORDER BY FAM_TRI",
+    "sous_familles": "SELECT SFA_ID, SFA_LIBELLE, FAM_ID FROM SOUS_FAMILLE ORDER BY SFA_TRI",
+    "unites": """SELECT UNI_ID, UNI_LIBELLE, ATX_ID FROM UNITE ORDER BY UNI_LIBELLE""",
+    "atx": "SELECT ATX_ID, ATX_LIBELLE FROM ATX ORDER BY ATX_LIBELLE",
+    "statuts": "SELECT STA_ID, STA_LIBELLE FROM STATUT ORDER BY STA_TRI",
+    "etats": "SELECT ETA_ID, ETA_LIBELLE FROM ETAT ORDER BY ETA_TRI",
+    "validations": "SELECT VAL_ID, VAL_LIBELLE FROM VALIDATION ORDER BY VAL_TRI",
+    "baremes": "SELECT BAR_ID, BAR_LIBELLE FROM BAREME ORDER BY BAR_CODE",
+    "types_intervention": ("SELECT TYP_ID, TYP_LIBELLE FROM TYPE_INTERVENTION "
+                           "ORDER BY TYP_LIBELLE"),
+    "intervenants": """SELECT USR_ID, COALESCE(USR_NOM_COMPLET, USR_NOM || ' ' || USR_PRENOM)
+                       AS NOM_COMPLET FROM USER ORDER BY USR_NOM""",
+}
+
+
+def options(nom):
+    return get_db().execute(SELECTS_ENGIN[nom]).fetchall()
+
+
+@app.context_processor
+def injecter_options():
+    return {nom: lambda: options(nom) for nom in SELECTS_ENGIN}
+
+
+def referentiel_existant(slug):
+    ref = REFERENTIELS.get(slug)
+    if ref is None:
+        abort(404)
+    return ref
+
+
+def champs_simples(ref):
+    return [c for c in ref["champs"] if not c[2].startswith("fk:")]
+
+
+def fk_de(ref, champ):
+    _, _, spec = next(c for c in ref["champs"] if c[0] == champ)
+    _, table, id_col, lib_col = spec.split(":")
+    return get_db().execute(f"SELECT {id_col} AS id, {lib_col} AS lib "
+                            f"FROM {table} ORDER BY lib").fetchall()
+
+
+def valeur_fk(ref, champ, ligne):
+    _, _, spec = next(c for c in ref["champs"] if c[0] == champ)
+    _, table, id_col, lib_col = spec.split(":")
+    return get_db().execute(
+        f"SELECT {lib_col} FROM {table} WHERE {id_col} = ?", (ligne[champ],)
+    ).fetchone()[0]
+
+
+def inserer_referentiel(slug):
+    ref = referentiel_existant(slug)
+    cols, vals = [], []
+    for nom, _, spec in ref["champs"]:
+        brut = request.form.get(nom, "").strip()
+        if brut == "":
+            continue
+        cols.append(nom)
+        vals.append(float(brut) if spec == "nombre" else brut)
+    if not cols:
+        flash("Aucune donnée saisie.", "erreur")
+    else:
+        get_db().execute(
+            f"INSERT INTO {ref['table']} ({', '.join(cols)}) "
+            f"VALUES ({', '.join('?' * len(vals))})", vals)
+        get_db().commit()
+        flash("Élément ajouté.", "ok")
+    return redirect(url_for("referentiel", slug=slug))
+
+
+def maj_referentiel(slug, ligne_id):
+    ref = referentiel_existant(slug)
+    cle = ref["colonnes"][0][0]
+    set_parts, vals = [], []
+    for nom, _, spec in ref["champs"]:
+        brut = request.form.get(nom, "").strip()
+        set_parts.append(f"{nom} = ?")
+        vals.append(float(brut) if brut != "" and spec == "nombre" else brut or None)
+    vals.append(ligne_id)
+    get_db().execute(f"UPDATE {ref['table']} SET {', '.join(set_parts)} WHERE {cle} = ?",
+                     vals)
+    get_db().commit()
+    flash("Modifications enregistrées.", "ok")
+    return redirect(url_for("referentiel", slug=slug))
+
+
+def requete_engins(filtres):
+    sql = """SELECT BMO.*, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE,
+                    UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE, STATUT.STA_LIBELLE,
+                    ETAT.ETA_LIBELLE, VALIDATION.VAL_LIBELLE, BAREME.BAR_LIBELLE
+             FROM BMO
+             LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID
+             LEFT JOIN SOUS_FAMILLE ON SOUS_FAMILLE.SFA_ID = BMO.SFA_ID
+             LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+             LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
+             LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID
+             LEFT JOIN ETAT ON ETAT.ETA_ID = BMO.ETA_ID
+             LEFT JOIN VALIDATION ON VALIDATION.VAL_ID = BMO.VAL_ID
+             LEFT JOIN BAREME ON BAREME.BAR_ID = BMO.BAR_ID
+             WHERE 1=1"""
+    params = []
+    if filtres.get("q"):
+        sql += """ AND (BMO.BMO_MAR LIKE ? OR BMO.BMO_MOD LIKE ? OR BMO.BMO_IMMAT LIKE ?
+                  OR BMO.BMO_SERIE LIKE ? OR BMO.BMO_SITE LIKE ? OR BMO.BMO_LOC LIKE ?
+                  OR BMO.BMO_IMMO LIKE ? OR BMO.BMO_OI LIKE ?)"""
+        motif = f"%{filtres['q']}%"
+        params += [motif] * 8
+    for champ, colonne in [("sta", "BMO.STA_ID"), ("eta", "BMO.ETA_ID"),
+                           ("fam", "BMO.FAM_ID"), ("sfa", "BMO.SFA_ID"),
+                           ("uni", "BMO.UNI_ID"), ("val", "BMO.VAL_ID")]:
+        if filtres.get(champ):
+            sql += f" AND {colonne} = ?"
+            params.append(filtres[champ])
+    sql += " ORDER BY COALESCE(UNITE.UNI_LIBELLE, ''), BMO.BMO_MAR, BMO.BMO_MOD"
+    return get_db().execute(sql, params).fetchall()
+
+
+def ligne_engin(engin_id):
+    engins = [e for e in requete_engins({}) if e["ID"] == engin_id]
+    return engins[0] if engins else None
+
+
+def enregistrer_histo_statut(bmo_id, sta_avant, sta_apres, commentaire=""):
+    if sta_avant != sta_apres:
+        get_db().execute(
+            """INSERT INTO T_BMO_HISTO_STATUT
+               (BMO_ID, HIS_DATE, HIS_LDAP, STA_AVANT, STA_APRES, HIS_COMMENTAIRE)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (bmo_id, now(), UTILISATEUR, sta_avant, sta_apres, commentaire))
+
+
+def champs_formulaire_engin(form):
+    noms = ["ID2", "FAM_ID", "SFA_ID", "BMO_MAR", "BMO_MOD", "BMO_IMMAT",
+            "BMO_SERIE", "BMO_BLINDAGE", "UNI_ID", "BMO_SITE", "BMO_LOC",
+            "BMO_IMMO", "BMO_OI", "BAR_ID", "STA_ID", "ETA_ID", "BMO_DATEHA",
+            "BMO_VALHA", "BMO_FIN", "BMO_REMP", "BMO_SOR", "BMO_HEURES",
+            "BMO_DATEHC", "BMO_OBS", "VAL_ID", "BMO_OBSVAL"]
+    valeurs = {}
+    for nom in noms:
+        brut = form.get(nom, "").strip()
+        if nom in ("BMO_VALHA", "BMO_REMP", "BMO_HEURES"):
+            valeurs[nom] = float(brut.replace(",", ".")) if brut else None
+        elif nom in ("FAM_ID", "SFA_ID", "UNI_ID", "BAR_ID", "STA_ID", "ETA_ID",
+                     "VAL_ID"):
+            valeurs[nom] = int(brut) if brut else None
+        else:
+            valeurs[nom] = brut or None
+    return valeurs
+
+
+def exporter_csv(entete, lignes):
+    sortie = io.StringIO()
+    writer = csv.writer(sortie, delimiter=";")
+    writer.writerow(entete)
+    writer.writerows(lignes)
+    return Response(
+        "\ufeff" + sortie.getvalue(), mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename="
+                 + f"export_{datetime.now():%Y%m%d}.csv"})
+
+
+# ---------------------------------------------------------------- page d'accueil
+@app.route("/")
+def accueil():
+    db = get_db()
+    par_statut = db.execute(
+        """SELECT STATUT.STA_LIBELLE, COUNT(*) AS n
+           FROM BMO LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID
+           GROUP BY STATUT.STA_ID, STATUT.STA_LIBELLE, STATUT.STA_TRI
+           ORDER BY STATUT.STA_TRI""").fetchall()
+    total = db.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]
+    par_famille = db.execute(
+        """SELECT COALESCE(FAMILLE.FAM_LIBELLE, 'Non renseignée') AS fam, COUNT(*) AS n
+           FROM BMO LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID
+           GROUP BY FAMILLE.FAM_ID ORDER BY n DESC""").fetchall()
+    interventions = db.execute(
+        """SELECT INTERVENTION.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
+                  TYPE_INTERVENTION.TYP_LIBELLE
+           FROM INTERVENTION
+           LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
+           LEFT JOIN TYPE_INTERVENTION ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID
+           ORDER BY INTERVENTION.INT_DATE DESC LIMIT 10""").fetchall()
+    releves = db.execute(
+        """SELECT HCO.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT
+           FROM HCO LEFT JOIN BMO ON BMO.ID = HCO.BMO_ID
+           ORDER BY HCO.HCO_DATE_HC DESC LIMIT 10""").fetchall()
+    cout_annee = db.execute(
+        """SELECT SUM(INT_COUT) FROM INTERVENTION
+           WHERE strftime('%Y', INT_DATE) = ?""",
+        (datetime.now().strftime("%Y"),)).fetchone()[0] or 0
+    return render_template("dashboard.html", total=total, par_statut=par_statut,
+                           par_famille=par_famille, interventions=interventions,
+                           releves=releves, cout_annee=cout_annee)
+
+
+# ---------------------------------------------------------------------- engins
+@app.route("/engins")
+def engins():
+    filtres = {c: request.args.get(c, "").strip()
+               for c in ("q", "sta", "eta", "fam", "sfa", "uni", "val")}
+    liste = requete_engins(filtres)
+    return render_template("engins/liste.html", engins=liste, filtres=filtres)
+
+
+@app.route("/engins/nouveau", methods=["GET", "POST"])
+def engin_nouveau():
+    if request.method == "POST":
+        v = champs_formulaire_engin(request.form)
+        v["DTIN"] = now()
+        v["LDAP_IN"] = UTILISATEUR
+        cols = ", ".join(v)
+        get_db().execute(
+            f"INSERT INTO BMO ({cols}) VALUES ({', '.join('?' * len(v))})",
+            list(v.values()))
+        get_db().commit()
+        flash("Engin ajouté au parc.", "ok")
+        return redirect(url_for("engins"))
+    return render_template("engins/formulaire.html", engin=None, titre="Nouvel engin")
+
+
+@app.route("/engins/<int:engin_id>")
+def engin_detail(engin_id):
+    engin = ligne_engin(engin_id)
+    if engin is None:
+        abort(404)
+    db = get_db()
+    hco = db.execute(
+        "SELECT * FROM HCO WHERE BMO_ID = ? ORDER BY HCO_DATE_HC DESC", (engin_id,)
+    ).fetchall()
+    interventions = db.execute(
+        """SELECT INTERVENTION.*, TYPE_INTERVENTION.TYP_LIBELLE
+           FROM INTERVENTION
+           LEFT JOIN TYPE_INTERVENTION ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID
+           WHERE BMO_ID = ? ORDER BY INTERVENTION.INT_DATE DESC, INTERVENTION.INT_ID DESC""",
+        (engin_id,)).fetchall()
+    histo = db.execute(
+        """SELECT T.*, AVANT.STA_LIBELLE AS LIB_AVANT, APRES.STA_LIBELLE AS LIB_APRES
+           FROM T_BMO_HISTO_STATUT T
+           LEFT JOIN STATUT AVANT ON AVANT.STA_ID = T.STA_AVANT
+           LEFT JOIN STATUT APRES ON APRES.STA_ID = T.STA_APRES
+           WHERE T.BMO_ID = ? ORDER BY T.HIS_DATE DESC""", (engin_id,)).fetchall()
+    total_cout = db.execute(
+        "SELECT SUM(INT_COUT) FROM INTERVENTION WHERE BMO_ID = ?",
+        (engin_id,)).fetchone()[0] or 0
+    return render_template("engins/detail.html", engin=engin, hco=hco,
+                           interventions=interventions, histo=histo,
+                           total_cout=total_cout)
+
+
+@app.route("/engins/<int:engin_id>/modifier", methods=["GET", "POST"])
+def engin_modifier(engin_id):
+    engin = ligne_engin(engin_id)
+    if engin is None:
+        abort(404)
+    if request.method == "POST":
+        v = champs_formulaire_engin(request.form)
+        v["DTUP"] = now()
+        v["LDAP_UP"] = UTILISATEUR
+        set_parts = ", ".join(f"{c} = ?" for c in v)
+        get_db().execute(f"UPDATE BMO SET {set_parts} WHERE ID = ?",
+                         list(v.values()) + [engin_id])
+        enregistrer_histo_statut(engin_id, engin["STA_ID"], v["STA_ID"])
+        get_db().commit()
+        flash("Fiche engin mise à jour.", "ok")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
+    return render_template("engins/formulaire.html", engin=engin,
+                           titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}")
+
+
+@app.route("/engins/<int:engin_id>/supprimer", methods=["POST"])
+def engin_supprimer(engin_id):
+    db = get_db()
+    db.execute("DELETE FROM INTERVENTION WHERE BMO_ID = ?", (engin_id,))
+    db.execute("DELETE FROM HCO WHERE BMO_ID = ?", (engin_id,))
+    db.execute("DELETE FROM T_BMO_HISTO_STATUT WHERE BMO_ID = ?", (engin_id,))
+    db.execute("DELETE FROM BMO_PJ WHERE BMO_ID = ?", (engin_id,))
+    db.execute("DELETE FROM BMO WHERE ID = ?", (engin_id,))
+    db.commit()
+    flash("Engin supprimé du parc.", "ok")
+    return redirect(url_for("engins"))
+
+
+@app.route("/engins/<int:engin_id>/statut", methods=["POST"])
+def engin_statut(engin_id):
+    engin = ligne_engin(engin_id)
+    if engin is None:
+        abort(404)
+    nouveau = request.form.get("STA_ID", "").strip()
+    sta = int(nouveau) if nouveau else None
+    get_db().execute(
+        "UPDATE BMO SET STA_ID = ?, DTUP = ?, LDAP_UP = ? WHERE ID = ?",
+        (sta, now(), UTILISATEUR, engin_id))
+    enregistrer_histo_statut(engin_id, engin["STA_ID"], sta,
+                             request.form.get("commentaire", "").strip())
+    get_db().commit()
+    flash("Statut mis à jour.", "ok")
+    return redirect(url_for("engin_detail", engin_id=engin_id))
+
+
+# ------------------------------------------------------------- compteurs horaires
+@app.route("/engins/<int:engin_id>/hco", methods=["POST"])
+def hco_ajouter(engin_id):
+    date = request.form.get("HCO_DATE_HC", "").strip()
+    valeur = request.form.get("HCO_VALEUR_HC", "").strip()
+    if not date or valeur == "":
+        flash("Date et valeur du compteur obligatoires.", "erreur")
+    else:
+        get_db().execute(
+            """INSERT INTO HCO (BMO_ID, HCO_DATE_HC, HCO_VALEUR_HC, HCO_COMMENTAIRE,
+               DTIN, LDAP_IN) VALUES (?, ?, ?, ?, ?, ?)""",
+            (engin_id, date, float(valeur.replace(",", ".")),
+             request.form.get("HCO_COMMENTAIRE", "").strip() or None, now(),
+             UTILISATEUR))
+        get_db().execute(
+            """UPDATE BMO SET BMO_DATEHC = ?, BMO_VALHA = ?, DTUP = ?, LDAP_UP = ?
+               WHERE ID = ?""",
+            (date, float(valeur.replace(",", ".")), now(), UTILISATEUR, engin_id))
+        get_db().commit()
+        flash("Relevé de compteur horaire enregistré.", "ok")
+    return redirect(url_for("engin_detail", engin_id=engin_id))
+
+
+@app.route("/hco/<int:hco_id>/supprimer", methods=["POST"])
+def hco_supprimer(hco_id):
+    ligne = get_db().execute("SELECT BMO_ID FROM HCO WHERE HCO_ID = ?",
+                             (hco_id,)).fetchone()
+    if ligne is None:
+        abort(404)
+    get_db().execute("DELETE FROM HCO WHERE HCO_ID = ?", (hco_id,))
+    get_db().commit()
+    flash("Relevé supprimé.", "ok")
+    return redirect(url_for("engin_detail", engin_id=ligne["BMO_ID"]))
+
+
+# ----------------------------------------------------------------- interventions
+@app.route("/interventions")
+def interventions():
+    filtres = {c: request.args.get(c, "").strip()
+               for c in ("q", "typ", "bmo", "du", "au")}
+    sql = """SELECT INTERVENTION.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
+                    BMO.BMO_SERIE, TYPE_INTERVENTION.TYP_LIBELLE
+             FROM INTERVENTION
+             LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
+             LEFT JOIN TYPE_INTERVENTION ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID
+             WHERE 1=1"""
+    params = []
+    if filtres["q"]:
+        sql += """ AND (INTERVENTION.INT_LIBELLE LIKE ? OR INTERVENTION.INT_DESCRIPTION
+                  LIKE ? OR INTERVENTION.INT_INTERVENANT LIKE ? OR BMO.BMO_MAR LIKE ?
+                  OR BMO.BMO_MOD LIKE ? OR BMO.BMO_IMMAT LIKE ?)"""
+        motif = f"%{filtres['q']}%"
+        params += [motif] * 6
+    if filtres["typ"]:
+        sql += " AND INTERVENTION.TYP_ID = ?"
+        params.append(filtres["typ"])
+    if filtres["bmo"]:
+        sql += " AND INTERVENTION.BMO_ID = ?"
+        params.append(filtres["bmo"])
+    if filtres["du"]:
+        sql += " AND INTERVENTION.INT_DATE >= ?"
+        params.append(filtres["du"])
+    if filtres["au"]:
+        sql += " AND INTERVENTION.INT_DATE <= ?"
+        params.append(filtres["au"])
+    sql += " ORDER BY INTERVENTION.INT_DATE DESC"
+    liste = get_db().execute(sql, params).fetchall()
+    total = sum(i["INT_COUT"] or 0 for i in liste)
+    return render_template("interventions/liste.html", interventions=liste,
+                           filtres=filtres, total=total)
+
+
+@app.route("/engins/<int:engin_id>/interventions", methods=["POST"])
+def intervention_ajouter(engin_id):
+    date = request.form.get("INT_DATE", "").strip()
+    if not date:
+        flash("La date de l'intervention est obligatoire.", "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
+    cout = request.form.get("INT_COUT", "").strip().replace(",", ".")
+    heures = request.form.get("INT_HEURES", "").strip().replace(",", ".")
+    get_db().execute(
+        """INSERT INTO INTERVENTION (BMO_ID, TYP_ID, INT_DATE, INT_LIBELLE,
+           INT_DESCRIPTION, INT_COUT, INT_INTERVENANT, INT_HEURES, INT_AVENIR,
+           DTIN, LDAP_IN)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (engin_id,
+         request.form.get("TYP_ID", "").strip() or None, date,
+         request.form.get("INT_LIBELLE", "").strip() or None,
+         request.form.get("INT_DESCRIPTION", "").strip() or None,
+         float(cout) if cout else None,
+         request.form.get("INT_INTERVENANT", "").strip() or None,
+         float(heures) if heures else None,
+         1 if request.form.get("INT_AVENIR") else 0, now(), UTILISATEUR))
+    get_db().commit()
+    flash("Intervention enregistrée.", "ok")
+    return redirect(url_for("engin_detail", engin_id=engin_id))
+
+
+@app.route("/interventions/<int:int_id>/modifier", methods=["GET", "POST"])
+def intervention_modifier(int_id):
+    db = get_db()
+    intervention = db.execute(
+        "SELECT * FROM INTERVENTION WHERE INT_ID = ?", (int_id,)).fetchone()
+    if intervention is None:
+        abort(404)
+    if request.method == "POST":
+        date = request.form.get("INT_DATE", "").strip()
+        cout = request.form.get("INT_COUT", "").strip().replace(",", ".")
+        heures = request.form.get("INT_HEURES", "").strip().replace(",", ".")
+        db.execute(
+            """UPDATE INTERVENTION SET TYP_ID = ?, INT_DATE = ?, INT_LIBELLE = ?,
+               INT_DESCRIPTION = ?, INT_COUT = ?, INT_INTERVENANT = ?,
+               INT_HEURES = ?, INT_AVENIR = ?, DTUP = ? WHERE INT_ID = ?""",
+            (request.form.get("TYP_ID", "").strip() or None, date,
+             request.form.get("INT_LIBELLE", "").strip() or None,
+             request.form.get("INT_DESCRIPTION", "").strip() or None,
+             float(cout) if cout else None,
+             request.form.get("INT_INTERVENANT", "").strip() or None,
+             float(heures) if heures else None,
+             1 if request.form.get("INT_AVENIR") else 0, now(), int_id))
+        db.commit()
+        flash("Intervention mise à jour.", "ok")
+        return redirect(url_for("engin_detail", engin_id=intervention["BMO_ID"]))
+    return render_template("interventions/formulaire.html", intervention=intervention,
+                           titre="Modifier l'intervention")
+
+
+@app.route("/interventions/<int:int_id>/supprimer", methods=["POST"])
+def intervention_supprimer(int_id):
+    ligne = get_db().execute("SELECT BMO_ID FROM INTERVENTION WHERE INT_ID = ?",
+                             (int_id,)).fetchone()
+    if ligne is None:
+        abort(404)
+    get_db().execute("DELETE FROM INTERVENTION WHERE INT_ID = ?", (int_id,))
+    get_db().commit()
+    flash("Intervention supprimée.", "ok")
+    return redirect(url_for("engin_detail", engin_id=ligne["BMO_ID"]))
+
+
+# ------------------------------------------------------------------ référentiels
+@app.route("/referentiels")
+def referentiels():
+    return render_template("referentiels/index.html", referentiels=REFERENTIELS)
+
+
+@app.route("/referentiels/<slug>", methods=["GET", "POST"])
+def referentiel(slug):
+    ref = referentiel_existant(slug)
+    if request.method == "POST":
+        action = request.form.get("action", "ajouter")
+        if action == "supprimer":
+            cle = ref["colonnes"][0][0]
+            get_db().execute(f"DELETE FROM {ref['table']} WHERE {cle} = ?",
+                             (request.form.get("id", ""),))
+            get_db().commit()
+            flash("Élément supprimé.", "ok")
+            return redirect(url_for("referentiel", slug=slug))
+        if request.form.get("id"):
+            return maj_referentiel(slug, request.form.get("id"))
+        return inserer_referentiel(slug)
+    jointures = " ".join(ref.get("jointures", []))
+    ordre = ref.get("ordre") or ", ".join(c[0] for c in ref["colonnes"])
+    lignes = get_db().execute(
+        f"SELECT {', '.join(c[0] for c in ref['colonnes'])} FROM {ref['table']} "
+        f"{jointures} ORDER BY {ordre}").fetchall()
+    fks = {c[0]: fk_de(ref, c[0]) for c in ref["champs"] if c[2].startswith("fk:")}
+    ligne_modifiee = None
+    id_modifie = request.args.get("modifie")
+    if id_modifie:
+        cle = ref["colonnes"][0][0]
+        ligne_modifiee = get_db().execute(
+            f"SELECT * FROM {ref['table']} WHERE {cle} = ?", (id_modifie,)).fetchone()
+        if ligne_modifiee is None:
+            abort(404)
+    return render_template("referentiels/table.html", ref=ref, slug=slug,
+                           lignes=lignes, fks=fks, ligne_modifiee=ligne_modifiee)
+
+
+# ------------------------------------------------------------------------ export
+@app.route("/export/<quoi>")
+def export(quoi):
+    if quoi == "engins":
+        lignes = [[e["ID"], e["FAM_LIBELLE"], e["SFA_LIBELLE"], e["BMO_MAR"],
+                   e["BMO_MOD"], e["BMO_IMMAT"], e["BMO_SERIE"], e["UNI_LIBELLE"],
+                   e["ATX_LIBELLE"], e["STA_LIBELLE"], e["ETA_LIBELLE"],
+                   e["BMO_VALHA"], e["BMO_DATEHC"], e["VAL_LIBELLE"]]
+                  for e in requete_engins({})]
+        entete = ["N°", "Famille", "Sous-famille", "Marque", "Modèle",
+                  "Immatriculation", "N° série", "Unité", "Agence", "Statut",
+                  "État", "Compteur horaire", "Date relevé", "Validation"]
+    elif quoi == "interventions":
+        lignes = [[i["INT_ID"], i["INT_DATE"], i["BMO_MAR"], i["BMO_MOD"],
+                   i["BMO_IMMAT"], i["TYP_LIBELLE"], i["INT_LIBELLE"],
+                   i["INT_DESCRIPTION"], i["INT_COUT"], i["INT_INTERVENANT"],
+                   i["INT_HEURES"], "Oui" if i["INT_AVENIR"] else "Non"]
+                  for i in get_db().execute(
+                      """SELECT INTERVENTION.*, BMO.BMO_MAR, BMO.BMO_MOD,
+                                BMO.BMO_IMMAT, TYPE_INTERVENTION.TYP_LIBELLE
+                         FROM INTERVENTION
+                         LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
+                         LEFT JOIN TYPE_INTERVENTION
+                              ON TYPE_INTERVENTION.TYP_ID = INTERVENTION.TYP_ID
+                         ORDER BY INTERVENTION.INT_DATE""").fetchall()]
+        entete = ["N°", "Date", "Marque", "Modèle", "Immatriculation", "Type",
+                  "Intitulé", "Description", "Coût (€)", "Intervenant",
+                  "Heures compteur", "À venir"]
+    else:
+        abort(404)
+    return exporter_csv(entete, lignes)
+
+
+if __name__ == "__main__":
+    init_db()
+    print("")
+    print("  GestiParc est lancé ! Ouvrez votre navigateur à l'adresse :")
+    print("  http://127.0.0.1:5000")
+    print("  (laissez cette fenêtre ouverte pendant l'utilisation,")
+    print("   fermez-la pour arrêter l'application)")
+    print("")
+    app.run(host="127.0.0.1", port=5000, debug=False)

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>Les engins du parc ({{ engins|length }})</h1>
+  <a class="bouton" href="{{ url_for('engin_nouveau') }}">+ Ajouter un engin</a>
+</div>
+
+<form class="barre-filtres" method="get">
+  <div class="champ" style="flex:2">
+    <label for="q">Recherche (marque, modèle, immat, série, site...)</label>
+    <input type="text" id="q" name="q" value="{{ filtres.q }}" placeholder="Ex. : John Deere, 845, AB-123-CD...">
+  </div>
+  <div class="champ">
+    <label for="fam">Famille</label>
+    <select id="fam" name="fam">
+      <option value="">Toutes</option>
+      {% for f in familles() %}
+      <option value="{{ f['FAM_ID'] }}" {% if filtres.fam == f['FAM_ID']|string %}selected{% endif %}>{{ f['FAM_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="champ">
+    <label for="sfa">Sous-famille</label>
+    <select id="sfa" name="sfa">
+      <option value="">Toutes</option>
+      {% for s in sous_familles() %}
+      <option value="{{ s['SFA_ID'] }}" {% if filtres.sfa == s['SFA_ID']|string %}selected{% endif %}>{{ s['SFA_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="champ">
+    <label for="uni">Unité</label>
+    <select id="uni" name="uni">
+      <option value="">Toutes</option>
+      {% for u in unites() %}
+      <option value="{{ u['UNI_ID'] }}" {% if filtres.uni == u['UNI_ID']|string %}selected{% endif %}>{{ u['UNI_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="champ">
+    <label for="sta">Statut</label>
+    <select id="sta" name="sta">
+      <option value="">Tous</option>
+      {% for s in statuts() %}
+      <option value="{{ s['STA_ID'] }}" {% if filtres.sta == s['STA_ID']|string %}selected{% endif %}>{{ s['STA_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="champ">
+    <label for="eta">État</label>
+    <select id="eta" name="eta">
+      <option value="">Tous</option>
+      {% for e in etats() %}
+      <option value="{{ e['ETA_ID'] }}" {% if filtres.eta == e['ETA_ID']|string %}selected{% endif %}>{{ e['ETA_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="bouton" type="submit">Filtrer</button>
+  <a class="bouton secondaire" href="{{ url_for('engins') }}">Réinitialiser</a>
+</form>
+
+{% if engins %}
+<table>
+  <thead>
+    <tr>
+      <th>Engin</th><th>Marque / Modèle</th><th>Immat.</th><th>Famille</th>
+      <th>Unité / Agence</th><th>Statut</th><th>État</th><th>Compteur</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for e in engins %}
+    <tr>
+      <td><a href="{{ url_for('engin_detail', engin_id=e['ID']) }}"><strong>N° {{ e['ID'] }}</strong></a></td>
+      <td><a href="{{ url_for('engin_detail', engin_id=e['ID']) }}">{{ e['BMO_MAR'] or '—' }} {{ e['BMO_MOD'] or '' }}</a></td>
+      <td>{{ e['BMO_IMMAT'] or '—' }}</td>
+      <td>{{ e['FAM_LIBELLE'] or '—' }}{% if e['SFA_LIBELLE'] %}<br><small>{{ e['SFA_LIBELLE'] }}</small>{% endif %}</td>
+      <td>{{ e['UNI_LIBELLE'] or '—' }}{% if e['ATX_LIBELLE'] %}<br><small>{{ e['ATX_LIBELLE'] }}</small>{% endif %}</td>
+      <td>
+        {% set lib = e['STA_LIBELLE'] or 'Non renseigné' %}
+        {% if 'panne' in lib|lower %}<span class="badge rouge">{{ lib }}</span>
+        {% elif 'maintenance' in lib|lower %}<span class="badge orange">{{ lib }}</span>
+        {% elif 'service' in lib|lower %}<span class="badge vert">{{ lib }}</span>
+        {% else %}<span class="badge gris">{{ lib }}</span>{% endif %}
+      </td>
+      <td>{{ e['ETA_LIBELLE'] or '—' }}</td>
+      <td>{% if e['BMO_VALHA'] is not none %}{{ e['BMO_VALHA'] }} h<br><small>le {{ e['BMO_DATEHC']|frdate }}</small>{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="rien">Aucun engin ne correspond. Ajoutez un engin ou modifiez les filtres.</p>
+{% endif %}
+{% endblock %}
