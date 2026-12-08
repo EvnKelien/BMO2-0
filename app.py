@@ -15,7 +15,7 @@ from functools import wraps
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
                    request, url_for)
 
-from database import get_db as ouvrir_connexion
+from database import DB_PATH, get_db as ouvrir_connexion
 from database import init_db
 from import_excel import importer_excel
 
@@ -799,6 +799,20 @@ def importer():
 
 if __name__ == "__main__":
     init_db()
+    conn = ouvrir_connexion()
+    nb_engins = conn.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]
+    conn.close()
+    print("")
+    print(f"  Base de données : {DB_PATH}")
+    if nb_engins == 0:
+        print("")
+        print("  /!\\ ATTENTION : la base est VIDE (aucun engin).")
+        print("  C'est normal si le dossier vient d'être recopié depuis un ZIP :")
+        print("  le fichier bmo2.db n'est jamais inclus dans le ZIP.")
+        print("  -> Allez dans la page 'Import Excel' de l'application et")
+        print("     importez le fichier 'Données BMO.xlsx' pour recréer la base.")
+    else:
+        print(f"  {nb_engins} engins dans le parc.")
     print("")
     print("  BMO 2.0 est lancé !")
     print("  Ouvrez votre navigateur à l'adresse : http://127.0.0.1:5000")

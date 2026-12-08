@@ -36,6 +36,8 @@ a { color: var(--bleu); }
 
 .flash { padding: 10px 16px; border-radius: 8px; margin-bottom: 14px; }
 .flash.ok { background: var(--vert-clair); color: var(--vert); border: 1px solid #b7dcc6; }
+.bandeau-alerte { background: #fff8e1; border: 1px solid #f0d48a; color: #7a5c00; padding: 14px 18px; border-radius: 10px; margin-bottom: 18px; line-height: 1.6; }
+.bandeau-alerte a { color: var(--bleu); font-weight: 600; }
 .flash.erreur { background: #fbe9e7; color: var(--rouge); border: 1px solid #efc4bf; }
 
 .cartes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 22px; }

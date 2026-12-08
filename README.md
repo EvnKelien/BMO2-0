@@ -72,6 +72,19 @@ c'est votre sauvegarde complète.
 
 ## 5. Import de vos données (Excel)
 
+### L'application démarre mais elle est vide
+
+C'est le symptôme d'une base `bmo2.db` absente du dossier (elle ne fait pas
+partie du ZIP, seule la base elle-même contient les données) :
+
+1. La page d'accueil affiche un bandeau orange « La base est vide ».
+2. Cliquez sur le lien **Importez le fichier « Données BMO.xlsx »**.
+3. L'import recrée toutes les données (une sauvegarde `bmo2.db.avant-import`
+   est créée automatiquement).
+
+Vérifiez aussi que la base `bmo2.db` se trouve bien **dans le même dossier que
+l'application** (le dossier partagé), pas dans un autre répertoire.
+
 1. Dans la barre du haut, ouvrez **Import Excel**.
 2. Choisissez votre fichier `.xlsx` (un onglet = une table : BMO, UNITE, ATX,
    HCO, FAMILLE...) et cliquez sur **Lancer l'import**.

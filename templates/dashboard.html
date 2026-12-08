@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% block contenu %}
+{% if total == 0 %}
+<div class="bandeau-alerte">
+  <strong>La base est vide : aucun engin n'est enregistré.</strong><br>
+  Si vous venez de recopier l'application depuis un ZIP, c'est normal : le fichier
+  <code>bmo2.db</code> n'est jamais inclus dans le ZIP.
+  <a href="{{ url_for('importer') }}">Importez le fichier « Données BMO.xlsx »</a>
+  pour recréer la base.
+</div>
+{% endif %}
 <div class="entete-page">
   <h1>Accueil — vue d'ensemble du parc</h1>
   <a class="bouton" href="{{ url_for('engin_nouveau') }}">+ Ajouter un engin</a>
