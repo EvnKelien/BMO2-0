@@ -1,7 +1,7 @@
-"""GestiParc — application web locale de gestion du parc d'engins.
+"""BMO 2.0 — application web locale de gestion du parc d'engins.
 
 Structure issue de la base Access BMO.accdb, enrichie du suivi des interventions.
-Lancement : python app.py  (ou double-clic sur Lancer_GestiParc.bat sous Windows)
+Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
 """
 import csv
 import io
@@ -15,7 +15,7 @@ from database import get_db as ouvrir_connexion
 from database import init_db
 
 app = Flask(__name__)
-app.secret_key = "gestiparc-local-secret-changez-moi"
+app.secret_key = "bmo2-local-secret-changez-moi"
 
 UTILISATEUR = "local"
 
@@ -655,7 +655,7 @@ def export(quoi):
 if __name__ == "__main__":
     init_db()
     print("")
-    print("  GestiParc est lancé ! Ouvrez votre navigateur à l'adresse :")
+    print("  BMO 2.0 est lancé ! Ouvrez votre navigateur à l'adresse :")
     print("  http://127.0.0.1:5000")
     print("  (laissez cette fenêtre ouverte pendant l'utilisation,")
     print("   fermez-la pour arrêter l'application)")

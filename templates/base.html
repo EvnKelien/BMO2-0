@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block titre %}GestiParc{% endblock %}</title>
+<title>{% block titre %}BMO 2.0{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <header>
-  <a class="logo" href="{{ url_for('accueil') }}">🚜 GestiParc</a>
+  <a class="logo" href="{{ url_for('accueil') }}">🚜 BMO 2.0</a>
   <nav>
     <a href="{{ url_for('accueil') }}" {% if request.endpoint == 'accueil' %}class="actif"{% endif %}>Accueil</a>
     <a href="{{ url_for('engins') }}" {% if request.endpoint and request.endpoint.startswith('engin') %}class="actif"{% endif %}>Engins</a>
@@ -29,6 +29,6 @@
   {% endwith %}
   {% block contenu %}{% endblock %}
 </main>
-<footer>GestiParc — gestion locale du parc d'engins (inspirée de la base BMO)</footer>
+<footer>BMO 2.0 — gestion locale du parc d'engins (inspirée de la base BMO)</footer>
 </body>
 </html>

@@ -1,5 +1,5 @@
 @echo off
-title GestiParc
+title BMO 2.0
 cd /d "%~dp0"
 
 where python >nul 2>nul

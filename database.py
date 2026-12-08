@@ -1,4 +1,4 @@
-"""Base de données SQLite de GestiParc.
+"""Base de données SQLite de BMO 2.0.
 
 Reprend la structure de la base Access BMO.accdb (tables et jointures),
 avec en plus la table INTERVENTIONS pour le suivi des interventions.
@@ -6,7 +6,7 @@ avec en plus la table INTERVENTIONS pour le suivi des interventions.
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "gestiparc.db"
+DB_PATH = Path(__file__).parent / "bmo2.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS DT (

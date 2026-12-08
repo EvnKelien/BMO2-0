@@ -1,8 +1,8 @@
-# 🚜 GestiParc
+# 🚜 BMO 2.0
 
 Application locale de gestion d'un parc d'engins : inventaire, compteurs horaires
 et suivi des interventions. Interface web simple, utilisable depuis votre navigateur,
-données stockées dans un seul fichier (`gestiparc.db`) sur votre PC.
+données stockées dans un seul fichier (`bmo2.db`) sur votre PC.
 
 La structure reprend celle de votre base Access **BMO.accdb** (tables et jointures)
 et ajoute le **suivi des interventions**.
@@ -15,8 +15,8 @@ et ajoute le **suivi des interventions**.
    - Cliquez sur le gros bouton jaune *Download Python 3.x.x*.
    - ⚠️ Sur le premier écran de l'installeur, **cochez impérativement la case
      « Add python.exe to PATH »** en bas, puis cliquez sur *Install Now*.
-2. **Copiez le dossier `gestiparc`** sur votre PC, par exemple dans `Documents`.
-3. Double-cliquez sur **`Lancer_GestiParc.bat`** :
+2. **Copiez le dossier `BMO2-0`** sur votre PC, par exemple dans `Documents`.
+3. Double-cliquez sur **`Lancer_BMO_2.0.bat`** :
    - au premier lancement, il prépare l'application tout seul (1 à 2 minutes) ;
    - votre navigateur s'ouvre sur l'application.
 
@@ -38,7 +38,7 @@ et ajoute le **suivi des interventions**.
 
 ## 3. Sauvegarde
 
-Toutes vos données sont dans le fichier **`gestiparc.db`**, à côté de l'application.
+Toutes vos données sont dans le fichier **`bmo2.db`**, à côté de l'application.
 Copiez-le de temps en temps sur une clé USB ou un emplacement réseau :
 c'est votre sauvegarde complète.
 
@@ -61,7 +61,7 @@ Reprise de BMO.accdb :
 - `T_BMO_HISTO_STATUT` — historique des changements de statut
 - `BMO_PJ`, `USER` — pièces jointes (préparé) et utilisateurs
 
-Ajout GestiParc :
+Ajout BMO 2.0 :
 
 - `INTERVENTION` — suivi des interventions par engin (type, date, coût, intervenant)
 - `TYPE_INTERVENTION` — types d'intervention
