@@ -136,6 +136,10 @@ Ajout BMO 2.0 :
 
 - `INTERVENTION` — suivi des interventions par engin (type, date, coût, intervenant)
 - `TYPE_INTERVENTION` — types d'intervention
+- `DROITS` — profils et visibilité par personne (admin, ATX ou tout)
+
+L'historique des versions de l'application est décrit dans le fichier
+**[CHANGELOG.md](CHANGELOG.md)**.
 
 ## 8. Démarrage manuel (sans le .bat)
 

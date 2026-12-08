@@ -1,0 +1,105 @@
+# Journal des versions — BMO 2.0
+
+Suivi des évolutions de l'application, de la plus ancienne à la plus récente.
+Chaque version correspond à un ou plusieurs commits publiés sur ce dépôt.
+
+## Version 1.0 — 08/12/2026 — Première version (« GestiParc »)
+
+- Application web locale (Python + Flask + SQLite) fonctionnant sur PC Windows.
+- Structure complète reprise de la base Access BMO.accdb : 16 tables et leurs
+  jointures (ATX, DT, UNITE, FAMILLE, SOUS_FAMILLE, ETAT, STATUT, VALIDATION,
+  BAREME, BMO, HCO, IMMOBILISATION, USER, BMO_PJ, T_BMO_HISTO_STATUT...).
+- Suivi des interventions, chaînon manquant d'Access : table INTERVENTION,
+  fiches, coûts, types d'intervention.
+- Pages : accueil (indicateurs), engins (liste, fiche, création, modification,
+  suppression), relevés de compteur horaire (HCO), interventions,
+  référentiels modifiables, exports CSV.
+- Lanceur Windows double-clic et installation automatique des composants.
+
+## Version 1.1 — 08/12/2026 — Renommage « BMO 2.0 »
+
+- Application renommée GestiParc → **BMO 2.0** (interface, lanceur, base
+  `bmo2.db`).
+
+## Version 1.2 — 08/12/2026 — Import des données Excel
+
+- Import du fichier « Données BMO.xlsx » : un onglet = une table, avec
+  correspondances de colonnes et conservation des identifiants Access.
+- Page « Import Excel » dans l'application : l'import remplace la base après
+  création d'une sauvegarde automatique `bmo2.db.avant-import`.
+- Vérification des liens et neutralisation des références orphelines.
+- La colonne `USR_MDP` (mots de passe) n'est jamais importée.
+
+## Version 1.3 — 08/12/2026 — Fonctionnement multi-utilisateurs sur partage réseau
+
+- Base de données posée sur un **répertoire réseau partagé** ; chaque
+  utilisateur lance l'application depuis son propre PC.
+- Journal SQLite en mode « DELETE » (le seul fiable sur un lecteur réseau),
+  temps d'attente en cas d'écriture simultanée, et message clair si la base
+  est verrouillée par un autre utilisateur.
+- Lanceur compatible lecteur réseau (installation des composants sans
+  environnement virtuel) ; le navigateur ne s'ouvre que lorsque le serveur
+  est prêt.
+
+## Version 1.4 — 08/12/2026 — Corrections d'affichage et champs obligatoires
+
+- Correction des **listes déroulantes vides** à la création d'un engin
+  (chaque liste affiche désormais ses propres valeurs).
+- **Liens cliquables** depuis les indicateurs de la page d'accueil vers les
+  listes filtrées (statuts, familles, « statut non renseigné », « non
+  renseignée »), nouveaux filtres `sta=0` / `fam=0`.
+- Champs obligatoires : étoile rouge, contrôle navigateur et contrôle serveur
+  avec message « Champs obligatoires manquants » et conservation de la saisie.
+
+## Version 1.5 — 08/12/2026 — Contrôles obligatoires de la base Access
+
+- Reprendre exactement la fonction VBA `ValidateFormRequired` :
+  - toujours obligatoires : ATX (via l'UP), Famille, Sous-famille, UP, Site,
+    Barème, Statut, Etat ;
+  - selon la famille/sous-famille : Marque, Modèle, Localisation, Immat. ou
+    n° de série (l'un des deux), Immobilisation, Ordre interne, Date d'achat,
+    H/km compteur, Date compteur, Observations (« Autres... »), Blindage
+    (tracteurs).
+- Champs manquants surlignés en rouge.
+- Référentiels de départ alignés sur les vrais identifiants Access.
+
+## Version 1.6 — 08/12/2026 — Démarrage fiable
+
+- Le lanceur n'installe plus les composants à chaque démarrage (vérification
+  locale instantanée ; téléchargement seulement au premier lancement) :
+  évite les blocages de plusieurs minutes si l'accès internet est lent ou
+  filtré.
+- Au démarrage, affichage de l'emplacement de la base et du nombre d'engins ;
+  avertissement explicite si la base est vide.
+- Bandeau orange « La base est vide » sur l'accueil avec lien direct vers
+  l'import Excel (le fichier `bmo2.db` n'est jamais inclus dans les ZIP).
+
+## Version 1.7 — 08/12/2026 — Base de départ automatique
+
+- Si `bmo2.db` est absent, l'application recrée une base de départ complète
+  avec tous les référentiels réels : 8 DT, 9 ATX, 49 UP, 10 familles,
+  62 sous-familles, états, statuts (« Actif », « En réserve - mulet »...),
+  validations et 98 barèmes, avec les mêmes identifiants qu'Access.
+- Un seul import Excel suffit ensuite pour récupérer les engins et
+  l'historique ; la base réelle n'est jamais stockée dans GitHub pour ne pas
+  écraser les données lors d'une mise à jour.
+
+## Version 1.8 — 08/12/2026 — Profils, droits d'accès et visibilité par ATX
+
+- Reconnaissance des personnes par l'**identifiant Windows** de la session
+  (colonne LDAP de la table USER).
+- **Administrateurs** : tc33703 et lb22918 — peuvent tout faire (suppressions,
+  référentiels, import, réglage des accès).
+- **Utilisateurs** : peuvent créer et modifier engins, relevés et
+  interventions, mais pas supprimer ni gérer les référentiels.
+- Toute personne dont l'identifiant n'est pas dans la table USER se voit
+  refuser l'accès.
+- Page **Utilisateurs** (admin) : activation des droits admin et réglage de
+  la **visibilité** de chacun (son ATX ou toutes les données) ; réglages
+  conservés lors des imports Excel.
+- Visibilité appliquée aux listes, fiches, accueil, interventions et exports :
+  un utilisateur ne voit que les données de son ATX.
+- Sous-familles : seules celles de la famille choisie sont proposées (fiche
+  engin et recherche), avec vérification côté serveur.
+- Le navigateur s'ouvre automatiquement au lancement, directement par le
+  programme (sans PowerShell).
