@@ -291,17 +291,91 @@ def enregistrer_histo_statut(bmo_id, sta_avant, sta_apres, commentaire=""):
             (bmo_id, now(), UTILISATEUR, sta_avant, sta_apres, commentaire))
 
 
-OBLIGATOIRES_ENGIN = [("BMO_MAR", "Marque"), ("BMO_MOD", "Modèle"),
-                      ("FAM_ID", "Famille"), ("UNI_ID", "Unité"),
-                      ("STA_ID", "Statut")]
-
-
-def champs_obligatoires_manquants(v):
-    return [libelle for nom, libelle in OBLIGATOIRES_ENGIN if not v.get(nom)]
+# Contrôles de cohérence avant enregistrement d'un engin,
+# repris de la fonction VBA ValidateFormRequired de la base Access.
+FAMILLES_MARQUE_MODELE = {1, 2, 3, 4, 7, 9}
+FAMILLES_IMMAT_IMMO_OI = {1, 2, 3, 4, 7, 8, 9}
+FAMILLES_DATE_ACHAT = {2, 4, 7, 9}
+FAMILLES_COMPTEUR = {1, 2, 4, 7, 9}
+SFA_MARQUE_MODELE = {32, 33, 34, 36, 37, 43}
+SFA_OBSERVATIONS = {26, 46, 55, 61}
+FAMILLE_OUTILS_CHANTIER = 6
+FAMILLE_TRACTEUR = 9
 
 
 def valeurs_affichage(v):
     return {k: ("" if x is None else x) for k, x in v.items()}
+
+
+def champs_obligatoires_manquants(v):
+    manquants = []
+    fam = v.get("FAM_ID")
+    sfa = v.get("SFA_ID")
+
+    def ajouter(champ, libelle):
+        manquants.append((champ, libelle))
+
+    # Obligatoires quelles que soient la famille et la sous-famille
+    if v.get("UNI_ID"):
+        ligne = get_db().execute(
+            "SELECT ATX_ID FROM UNITE WHERE UNI_ID = ?", (v["UNI_ID"],)).fetchone()
+        if ligne is None or not ligne["ATX_ID"]:
+            ajouter("UNI_ID", "ATX (l'unité choisie n'a pas d'ATX)")
+    else:
+        ajouter("UNI_ID", "ATX")
+        ajouter("UNI_ID", "Unité (UP)")
+    if not fam:
+        ajouter("FAM_ID", "Famille")
+    if not sfa:
+        ajouter("SFA_ID", "Sous-famille")
+    if not v.get("BMO_SITE"):
+        ajouter("BMO_SITE", "Site")
+    if not v.get("BAR_ID"):
+        ajouter("BAR_ID", "Barème")
+    if not v.get("STA_ID"):
+        ajouter("STA_ID", "Statut")
+    if not v.get("ETA_ID"):
+        ajouter("ETA_ID", "Etat")
+
+    # Obligatoires selon la famille ou la sous-famille
+    sur_famille = fam in FAMILLES_MARQUE_MODELE
+    sur_sfa = fam == FAMILLE_OUTILS_CHANTIER and sfa in SFA_MARQUE_MODELE
+    suffixe = ("(oblig. pour cette famille d'engin)" if sur_famille
+               else "(oblig. pour cette sous-famille d'engin)")
+    if sur_famille or sur_sfa:
+        if not v.get("BMO_MAR"):
+            ajouter("BMO_MAR", "Marque " + suffixe)
+        if not v.get("BMO_MOD"):
+            ajouter("BMO_MOD", "Modèle " + suffixe)
+        if not v.get("BMO_LOC"):
+            ajouter("BMO_LOC", "Localisation " + suffixe)
+
+    sur_famille = fam in FAMILLES_IMMAT_IMMO_OI
+    sur_sfa = fam == FAMILLE_OUTILS_CHANTIER and sfa in SFA_MARQUE_MODELE
+    if sur_famille or sur_sfa:
+        if not v.get("BMO_IMMAT") and not v.get("BMO_SERIE"):
+            ajouter("BMO_IMMAT", "Immat. ou n° de série " + suffixe)
+        if not v.get("BMO_IMMO"):
+            ajouter("BMO_IMMO", "Immobilisation " + suffixe)
+        if not v.get("BMO_OI"):
+            ajouter("BMO_OI", "Ordre interne " + suffixe)
+
+    if fam in FAMILLES_DATE_ACHAT and not v.get("BMO_DATEHA"):
+        ajouter("BMO_DATEHA", "Date d'achat (oblig. pour cette famille d'engin)")
+
+    if fam in FAMILLES_COMPTEUR:
+        if not v.get("BMO_HEURES"):
+            ajouter("BMO_HEURES", "H/km compteur (oblig. pour cette famille d'engin)")
+        if not v.get("BMO_DATEHC"):
+            ajouter("BMO_DATEHC", "Date compteur (oblig. pour cette famille d'engin)")
+
+    if sfa in SFA_OBSERVATIONS and not v.get("BMO_OBS"):
+        ajouter("BMO_OBS", "Observations (oblig. pour cette sous-famille d'engin)")
+
+    if fam == FAMILLE_TRACTEUR and not v.get("BMO_BLINDAGE"):
+        ajouter("BMO_BLINDAGE", "Blindage (oblig. pour les tracteurs)")
+
+    return manquants
 
 
 def champs_formulaire_engin(form):
@@ -383,10 +457,11 @@ def engin_nouveau():
         v = champs_formulaire_engin(request.form)
         manquants = champs_obligatoires_manquants(v)
         if manquants:
-            flash("Champs obligatoires manquants : " + ", ".join(manquants) + ".",
-                  "erreur")
+            flash("Champs obligatoires manquants : "
+                  + ", ".join(lib for _, lib in manquants) + ".", "erreur")
             return render_template("engins/formulaire.html",
                                    engin=valeurs_affichage(v),
+                                   erreurs=[champ for champ, _ in manquants],
                                    titre="Nouvel engin"), 400
         v["DTIN"] = now()
         v["LDAP_IN"] = UTILISATEUR
@@ -397,7 +472,8 @@ def engin_nouveau():
         get_db().commit()
         flash("Engin ajouté au parc.", "ok")
         return redirect(url_for("engins"))
-    return render_template("engins/formulaire.html", engin=None, titre="Nouvel engin")
+    return render_template("engins/formulaire.html", engin=None, erreurs=[],
+                           titre="Nouvel engin")
 
 
 @app.route("/engins/<int:engin_id>")
@@ -438,10 +514,11 @@ def engin_modifier(engin_id):
         v = champs_formulaire_engin(request.form)
         manquants = champs_obligatoires_manquants(v)
         if manquants:
-            flash("Champs obligatoires manquants : " + ", ".join(manquants) + ".",
-                  "erreur")
+            flash("Champs obligatoires manquants : "
+                  + ", ".join(lib for _, lib in manquants) + ".", "erreur")
             return render_template("engins/formulaire.html",
                                    engin=dict(valeurs_affichage(v), ID=engin_id),
+                                   erreurs=[champ for champ, _ in manquants],
                                    titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}"), 400
         v["DTUP"] = now()
         v["LDAP_UP"] = UTILISATEUR
@@ -452,7 +529,7 @@ def engin_modifier(engin_id):
         get_db().commit()
         flash("Fiche engin mise à jour.", "ok")
         return redirect(url_for("engin_detail", engin_id=engin_id))
-    return render_template("engins/formulaire.html", engin=engin,
+    return render_template("engins/formulaire.html", engin=engin, erreurs=[],
                            titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}")
 
 

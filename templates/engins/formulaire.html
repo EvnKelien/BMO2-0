@@ -5,36 +5,39 @@
 <form class="formulaire" method="post">
   <h2>Identification</h2>
   <div class="ligne">
-    <label>Marque <span class="obligatoire" title="Champ obligatoire">*</span>
-      <input type="text" name="BMO_MAR" required value="{{ engin['BMO_MAR'] if engin else '' }}"></label>
-    <label>Modèle <span class="obligatoire" title="Champ obligatoire">*</span>
-      <input type="text" name="BMO_MOD" required value="{{ engin['BMO_MOD'] if engin else '' }}"></label>
-    <label>Immatriculation <input type="text" name="BMO_IMMAT" value="{{ engin['BMO_IMMAT'] if engin else '' }}"></label>
-    <label>N° de série <input type="text" name="BMO_SERIE" value="{{ engin['BMO_SERIE'] if engin else '' }}"></label>
+    <label>Marque
+      <input type="text" name="BMO_MAR" class="{{ 'manquant' if 'BMO_MAR' in erreurs else '' }}" value="{{ engin['BMO_MAR'] if engin else '' }}"></label>
+    <label>Modèle
+      <input type="text" name="BMO_MOD" class="{{ 'manquant' if 'BMO_MOD' in erreurs else '' }}" value="{{ engin['BMO_MOD'] if engin else '' }}"></label>
+    <label>Immatriculation
+      <input type="text" name="BMO_IMMAT" class="{{ 'manquant' if 'BMO_IMMAT' in erreurs else '' }}" value="{{ engin['BMO_IMMAT'] if engin else '' }}"></label>
+    <label>N° de série
+      <input type="text" name="BMO_SERIE" class="{{ 'manquant' if 'BMO_SERIE' in erreurs else '' }}" value="{{ engin['BMO_SERIE'] if engin else '' }}"></label>
     <label>Code (ID2) <input type="text" name="ID2" value="{{ engin['ID2'] if engin else '' }}"></label>
-    <label>Blindage <input type="text" name="BMO_BLINDAGE" value="{{ engin['BMO_BLINDAGE'] if engin else '' }}"></label>
+    <label>Blindage
+      <input type="text" name="BMO_BLINDAGE" class="{{ 'manquant' if 'BMO_BLINDAGE' in erreurs else '' }}" value="{{ engin['BMO_BLINDAGE'] if engin else '' }}"></label>
   </div>
 
   <h2>Classement</h2>
   <div class="ligne">
     <label>Famille <span class="obligatoire" title="Champ obligatoire">*</span>
-      <select name="FAM_ID" required>
+      <select name="FAM_ID" required class="{{ 'manquant' if 'FAM_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for f in familles() %}
         <option value="{{ f['FAM_ID'] }}" {% if engin and engin['FAM_ID'] == f['FAM_ID'] %}selected{% endif %}>{{ f['FAM_LIBELLE'] }}</option>
         {% endfor %}
       </select>
     </label>
-    <label>Sous-famille
-      <select name="SFA_ID">
+    <label>Sous-famille <span class="obligatoire" title="Champ obligatoire">*</span>
+      <select name="SFA_ID" required class="{{ 'manquant' if 'SFA_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for s in sous_familles() %}
         <option value="{{ s['SFA_ID'] }}" {% if engin and engin['SFA_ID'] == s['SFA_ID'] %}selected{% endif %}>{{ s['SFA_LIBELLE'] }}</option>
         {% endfor %}
       </select>
     </label>
-    <label>Barème
-      <select name="BAR_ID">
+    <label>Barème <span class="obligatoire" title="Champ obligatoire">*</span>
+      <select name="BAR_ID" required class="{{ 'manquant' if 'BAR_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for b in baremes() %}
         <option value="{{ b['BAR_ID'] }}" {% if engin and engin['BAR_ID'] == b['BAR_ID'] %}selected{% endif %}>{{ b['BAR_LIBELLE'] }}</option>
@@ -46,29 +49,31 @@
   <h2>Affectation</h2>
   <div class="ligne">
     <label>Unité <span class="obligatoire" title="Champ obligatoire">*</span>
-      <select name="UNI_ID" required>
+      <select name="UNI_ID" required class="{{ 'manquant' if 'UNI_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for u in unites() %}
         <option value="{{ u['UNI_ID'] }}" {% if engin and engin['UNI_ID'] == u['UNI_ID'] %}selected{% endif %}>{{ u['UNI_LIBELLE'] }}</option>
         {% endfor %}
       </select>
     </label>
-    <label>Site <input type="text" name="BMO_SITE" value="{{ engin['BMO_SITE'] if engin else '' }}"></label>
-    <label>Localisation <input type="text" name="BMO_LOC" value="{{ engin['BMO_LOC'] if engin else '' }}"></label>
+    <label>Site <span class="obligatoire" title="Champ obligatoire">*</span>
+      <input type="text" name="BMO_SITE" required class="{{ 'manquant' if 'BMO_SITE' in erreurs else '' }}" value="{{ engin['BMO_SITE'] if engin else '' }}"></label>
+    <label>Localisation
+      <input type="text" name="BMO_LOC" class="{{ 'manquant' if 'BMO_LOC' in erreurs else '' }}" value="{{ engin['BMO_LOC'] if engin else '' }}"></label>
   </div>
 
   <h2>Suivi de vie</h2>
   <div class="ligne">
     <label>Statut <span class="obligatoire" title="Champ obligatoire">*</span>
-      <select name="STA_ID" required>
+      <select name="STA_ID" required class="{{ 'manquant' if 'STA_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for s in statuts() %}
         <option value="{{ s['STA_ID'] }}" {% if engin and engin['STA_ID'] == s['STA_ID'] %}selected{% endif %}>{{ s['STA_LIBELLE'] }}</option>
         {% endfor %}
       </select>
     </label>
-    <label>État du matériel
-      <select name="ETA_ID">
+    <label>État du matériel <span class="obligatoire" title="Champ obligatoire">*</span>
+      <select name="ETA_ID" required class="{{ 'manquant' if 'ETA_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for e in etats() %}
         <option value="{{ e['ETA_ID'] }}" {% if engin and engin['ETA_ID'] == e['ETA_ID'] %}selected{% endif %}>{{ e['ETA_LIBELLE'] }}</option>
@@ -85,12 +90,12 @@
     </label>
     <label>Compteur horaire (h)
       <input type="text" name="BMO_VALHA" value="{{ engin['BMO_VALHA'] if engin and engin['BMO_VALHA'] is not none else '' }}"></label>
-    <label>Date du relevé
-      <input type="date" name="BMO_DATEHA" value="{{ engin['BMO_DATEHA'][:10] if engin and engin['BMO_DATEHA'] else '' }}"></label>
+    <label>Date d'achat
+      <input type="date" name="BMO_DATEHA" class="{{ 'manquant' if 'BMO_DATEHA' in erreurs else '' }}" value="{{ engin['BMO_DATEHA'][:10] if engin and engin['BMO_DATEHA'] else '' }}"></label>
     <label>Date compteur (HCO)
-      <input type="date" name="BMO_DATEHC" value="{{ engin['BMO_DATEHC'][:10] if engin and engin['BMO_DATEHC'] else '' }}"></label>
-    <label>Heures / an
-      <input type="text" name="BMO_HEURES" value="{{ engin['BMO_HEURES'] if engin and engin['BMO_HEURES'] is not none else '' }}"></label>
+      <input type="date" name="BMO_DATEHC" class="{{ 'manquant' if 'BMO_DATEHC' in erreurs else '' }}" value="{{ engin['BMO_DATEHC'][:10] if engin and engin['BMO_DATEHC'] else '' }}"></label>
+    <label>H/km compteur
+      <input type="text" name="BMO_HEURES" class="{{ 'manquant' if 'BMO_HEURES' in erreurs else '' }}" value="{{ engin['BMO_HEURES'] if engin and engin['BMO_HEURES'] is not none else '' }}"></label>
     <label>Fin de vie prévue (AAAA)
       <input type="text" name="BMO_FIN" value="{{ engin['BMO_FIN'] if engin else '' }}"></label>
     <label>Année de remplacement
@@ -101,13 +106,16 @@
 
   <h2>Comptabilité</h2>
   <div class="ligne">
-    <label>N° d'immobilisation <input type="text" name="BMO_IMMO" value="{{ engin['BMO_IMMO'] if engin else '' }}"></label>
-    <label>Ordre interne (OI) <input type="text" name="BMO_OI" value="{{ engin['BMO_OI'] if engin else '' }}"></label>
+    <label>N° d'immobilisation
+      <input type="text" name="BMO_IMMO" class="{{ 'manquant' if 'BMO_IMMO' in erreurs else '' }}" value="{{ engin['BMO_IMMO'] if engin else '' }}"></label>
+    <label>Ordre interne (OI)
+      <input type="text" name="BMO_OI" class="{{ 'manquant' if 'BMO_OI' in erreurs else '' }}" value="{{ engin['BMO_OI'] if engin else '' }}"></label>
   </div>
 
   <h2>Observations</h2>
   <div class="ligne pleine">
-    <label>Observations <textarea name="BMO_OBS" rows="3">{{ engin['BMO_OBS'] if engin else '' }}</textarea></label>
+    <label>Observations
+      <textarea name="BMO_OBS" rows="3" class="{{ 'manquant' if 'BMO_OBS' in erreurs else '' }}">{{ engin['BMO_OBS'] if engin else '' }}</textarea></label>
   </div>
   <div class="ligne pleine">
     <label>Observation de validation <textarea name="BMO_OBSVAL" rows="2">{{ engin['BMO_OBSVAL'] if engin else '' }}</textarea></label>

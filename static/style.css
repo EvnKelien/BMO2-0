@@ -46,6 +46,7 @@ a { color: var(--bleu); }
 .carte .libelle { color: var(--gris); font-size: 13px; }
 .carte.totale .valeur { color: var(--texte); }
 .obligatoire { color: #c0392b; font-weight: 700; margin-left: 2px; }
+.formulaire input.manquant, .formulaire select.manquant, .formulaire textarea.manquant { border: 2px solid #c0392b; background: #fdf3f2; }
 
 .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 900px) { .grille { grid-template-columns: 1fr; } }
