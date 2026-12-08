@@ -179,7 +179,7 @@ def options(nom):
 
 @app.context_processor
 def injecter_options():
-    return {nom: lambda: options(nom) for nom in SELECTS_ENGIN}
+    return {nom: (lambda n=nom: options(n)) for nom in SELECTS_ENGIN}
 
 
 def referentiel_existant(slug):
@@ -268,7 +268,9 @@ def requete_engins(filtres):
     for champ, colonne in [("sta", "BMO.STA_ID"), ("eta", "BMO.ETA_ID"),
                            ("fam", "BMO.FAM_ID"), ("sfa", "BMO.SFA_ID"),
                            ("uni", "BMO.UNI_ID"), ("val", "BMO.VAL_ID")]:
-        if filtres.get(champ):
+        if filtres.get(champ) == "0":
+            sql += f" AND {colonne} IS NULL"
+        elif filtres.get(champ):
             sql += f" AND {colonne} = ?"
             params.append(filtres[champ])
     sql += " ORDER BY COALESCE(UNITE.UNI_LIBELLE, ''), BMO.BMO_MAR, BMO.BMO_MOD"
@@ -287,6 +289,19 @@ def enregistrer_histo_statut(bmo_id, sta_avant, sta_apres, commentaire=""):
                (BMO_ID, HIS_DATE, HIS_LDAP, STA_AVANT, STA_APRES, HIS_COMMENTAIRE)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (bmo_id, now(), UTILISATEUR, sta_avant, sta_apres, commentaire))
+
+
+OBLIGATOIRES_ENGIN = [("BMO_MAR", "Marque"), ("BMO_MOD", "Modèle"),
+                      ("FAM_ID", "Famille"), ("UNI_ID", "Unité"),
+                      ("STA_ID", "Statut")]
+
+
+def champs_obligatoires_manquants(v):
+    return [libelle for nom, libelle in OBLIGATOIRES_ENGIN if not v.get(nom)]
+
+
+def valeurs_affichage(v):
+    return {k: ("" if x is None else x) for k, x in v.items()}
 
 
 def champs_formulaire_engin(form):
@@ -324,13 +339,13 @@ def exporter_csv(entete, lignes):
 def accueil():
     db = get_db()
     par_statut = db.execute(
-        """SELECT STATUT.STA_LIBELLE, COUNT(*) AS n
+        """SELECT STATUT.STA_ID AS ID, STATUT.STA_LIBELLE, COUNT(*) AS n
            FROM BMO LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID
            GROUP BY STATUT.STA_ID, STATUT.STA_LIBELLE, STATUT.STA_TRI
            ORDER BY STATUT.STA_TRI""").fetchall()
     total = db.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]
     par_famille = db.execute(
-        """SELECT COALESCE(FAMILLE.FAM_LIBELLE, 'Non renseignée') AS fam, COUNT(*) AS n
+        """SELECT FAMILLE.FAM_ID AS ID, COALESCE(FAMILLE.FAM_LIBELLE, 'Non renseignée') AS fam, COUNT(*) AS n
            FROM BMO LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID
            GROUP BY FAMILLE.FAM_ID ORDER BY n DESC""").fetchall()
     interventions = db.execute(
@@ -366,6 +381,13 @@ def engins():
 def engin_nouveau():
     if request.method == "POST":
         v = champs_formulaire_engin(request.form)
+        manquants = champs_obligatoires_manquants(v)
+        if manquants:
+            flash("Champs obligatoires manquants : " + ", ".join(manquants) + ".",
+                  "erreur")
+            return render_template("engins/formulaire.html",
+                                   engin=valeurs_affichage(v),
+                                   titre="Nouvel engin"), 400
         v["DTIN"] = now()
         v["LDAP_IN"] = UTILISATEUR
         cols = ", ".join(v)
@@ -414,6 +436,13 @@ def engin_modifier(engin_id):
         abort(404)
     if request.method == "POST":
         v = champs_formulaire_engin(request.form)
+        manquants = champs_obligatoires_manquants(v)
+        if manquants:
+            flash("Champs obligatoires manquants : " + ", ".join(manquants) + ".",
+                  "erreur")
+            return render_template("engins/formulaire.html",
+                                   engin=dict(valeurs_affichage(v), ID=engin_id),
+                                   titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}"), 400
         v["DTUP"] = now()
         v["LDAP_UP"] = UTILISATEUR
         set_parts = ", ".join(f"{c} = ?" for c in v)

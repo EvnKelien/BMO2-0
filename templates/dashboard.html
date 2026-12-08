@@ -6,15 +6,15 @@
 </div>
 
 <div class="cartes">
-  <div class="carte totale">
+  <a class="carte totale lien" href="{{ url_for('engins') }}">
     <div class="valeur">{{ total }}</div>
     <div class="libelle">Engins au parc</div>
-  </div>
+  </a>
   {% for ligne in par_statut %}
-  <div class="carte">
+  <a class="carte lien" href="{{ url_for('engins', sta=ligne['ID'] if ligne['ID'] is not none else 0) }}">
     <div class="valeur">{{ ligne['n'] }}</div>
     <div class="libelle">{{ ligne['STA_LIBELLE'] or 'Statut non renseigné' }}</div>
-  </div>
+  </a>
   {% endfor %}
   <div class="carte">
     <div class="valeur">{{ '%.0f'|format(cout_annee) }} €</div>
@@ -64,7 +64,10 @@
       <thead><tr><th>Famille</th><th>Nombre</th></tr></thead>
       <tbody>
         {% for f in par_famille %}
-        <tr><td>{{ f['fam'] }}</td><td>{{ f['n'] }}</td></tr>
+        <tr>
+          <td><a href="{{ url_for('engins', fam=f['ID'] if f['ID'] is not none else 0) }}">{{ f['fam'] }}</a></td>
+          <td>{{ f['n'] }}</td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>

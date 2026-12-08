@@ -5,8 +5,10 @@
 <form class="formulaire" method="post">
   <h2>Identification</h2>
   <div class="ligne">
-    <label>Marque <input type="text" name="BMO_MAR" value="{{ engin['BMO_MAR'] if engin else '' }}"></label>
-    <label>Modèle <input type="text" name="BMO_MOD" value="{{ engin['BMO_MOD'] if engin else '' }}"></label>
+    <label>Marque <span class="obligatoire" title="Champ obligatoire">*</span>
+      <input type="text" name="BMO_MAR" required value="{{ engin['BMO_MAR'] if engin else '' }}"></label>
+    <label>Modèle <span class="obligatoire" title="Champ obligatoire">*</span>
+      <input type="text" name="BMO_MOD" required value="{{ engin['BMO_MOD'] if engin else '' }}"></label>
     <label>Immatriculation <input type="text" name="BMO_IMMAT" value="{{ engin['BMO_IMMAT'] if engin else '' }}"></label>
     <label>N° de série <input type="text" name="BMO_SERIE" value="{{ engin['BMO_SERIE'] if engin else '' }}"></label>
     <label>Code (ID2) <input type="text" name="ID2" value="{{ engin['ID2'] if engin else '' }}"></label>
@@ -15,8 +17,8 @@
 
   <h2>Classement</h2>
   <div class="ligne">
-    <label>Famille
-      <select name="FAM_ID">
+    <label>Famille <span class="obligatoire" title="Champ obligatoire">*</span>
+      <select name="FAM_ID" required>
         <option value="">—</option>
         {% for f in familles() %}
         <option value="{{ f['FAM_ID'] }}" {% if engin and engin['FAM_ID'] == f['FAM_ID'] %}selected{% endif %}>{{ f['FAM_LIBELLE'] }}</option>
@@ -43,8 +45,8 @@
 
   <h2>Affectation</h2>
   <div class="ligne">
-    <label>Unité
-      <select name="UNI_ID">
+    <label>Unité <span class="obligatoire" title="Champ obligatoire">*</span>
+      <select name="UNI_ID" required>
         <option value="">—</option>
         {% for u in unites() %}
         <option value="{{ u['UNI_ID'] }}" {% if engin and engin['UNI_ID'] == u['UNI_ID'] %}selected{% endif %}>{{ u['UNI_LIBELLE'] }}</option>
@@ -57,8 +59,8 @@
 
   <h2>Suivi de vie</h2>
   <div class="ligne">
-    <label>Statut
-      <select name="STA_ID">
+    <label>Statut <span class="obligatoire" title="Champ obligatoire">*</span>
+      <select name="STA_ID" required>
         <option value="">—</option>
         {% for s in statuts() %}
         <option value="{{ s['STA_ID'] }}" {% if engin and engin['STA_ID'] == s['STA_ID'] %}selected{% endif %}>{{ s['STA_LIBELLE'] }}</option>
@@ -114,7 +116,7 @@
   <div class="actions-bas">
     <button class="bouton" type="submit">Enregistrer</button>
     <a class="bouton secondaire"
-       href="{{ url_for('engin_detail', engin_id=engin['ID']) if engin else url_for('engins') }}">Annuler</a>
+       href="{{ url_for('engin_detail', engin_id=engin['ID']) if engin and engin['ID'] else url_for('engins') }}">Annuler</a>
   </div>
 </form>
 {% endblock %}
