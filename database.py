@@ -2,6 +2,10 @@
 
 Reprend la structure de la base Access BMO.accdb (tables et jointures),
 avec en plus la table INTERVENTIONS pour le suivi des interventions.
+
+La base peut être posée sur un répertoire partagé : le journal « DELETE »
+est le seul mode sûr sur un lecteur réseau, et busy_timeout laisse les
+utilisateurs attendre leur tour en cas d'écriture simultanée.
 """
 import sqlite3
 from pathlib import Path

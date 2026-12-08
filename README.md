@@ -22,28 +22,33 @@ et ajoute le **suivi des interventions**.
 
 > La deuxième fois, ça démarre en quelques secondes.
 
-## 2. Mode réseau : plusieurs utilisateurs (recommandé)
+## 2. Plusieurs utilisateurs avec la base sur un partage réseau
 
-Un seul PC fait tourner l'application (le « PC serveur ») ; les autres
-utilisateurs ouvrent simplement l'adresse dans leur navigateur, **sans rien
-installer** chez eux.
+La base `bmo2.db` vit dans le dossier partagé. Chaque utilisateur lance
+l'application depuis ce dossier sur son propre PC : elle lit et écrit dans
+la base unique du partage, et les modifications sont visibles par tous.
 
-1. **Sur le PC serveur** : double-cliquez sur `Lancer_Serveur_BMO.bat`.
-   - La fenêtre affiche les adresses IP : donnez-la aux utilisateurs
-     (format : `http://ADRESSE:5000`).
-   - Au premier lancement, acceptez l'autorisation réseau Windows
-     (« Autoriser l'accès », réseaux privés).
-   - Laissez cette fenêtre ouverte : c'est le serveur de l'application.
-2. **Sur les PC utilisateurs** : ouvrez `Ouvrir_BMO_Serveur.bat`
-   (après avoir modifié dedans l'adresse du PC serveur, une seule fois),
-   ou tapez directement l'adresse dans le navigateur.
+**À faire sur le PC de chaque utilisateur :**
 
-💡 Installez le dossier sur le **disque local** du PC serveur (ex.
-`Documents\BMO2-0`) : la base de données est sollicitée à chaque clic,
-un disque local est bien plus rapide et fiable qu'un partage réseau.
+1. Installer Python une seule fois ([python.org/downloads](https://www.python.org/downloads/),
+   en cochant « Add python.exe to PATH »).
+2. Double-cliquer sur `Lancer_BMO_2.0.bat` dans le dossier partagé.
+   Le premier lancement installe les composants dans le profil Windows de
+   l'utilisateur (rien d'autre n'est écrit dans le partage que la base).
 
-⚠️ Tant que la fenêtre serveur est ouverte, tout le monde peut consulter et
-modifier les données (pas encore de comptes utilisateurs ni de mots de passe).
+**Droits d'accès :** c'est le partage réseau Windows qui décide qui peut
+accéder au dossier. Dans l'application, il n'y a pas encore de comptes :
+toute personne accédant au dossier peut consulter et modifier.
+
+**Accès simultanés :** si deux personnes enregistrent exactement en même
+temps, l'application attend jusqu'à 30 secondes son tour avant d'afficher
+un message « base occupée, réessayez » — en pratique, cela reste rare.
+
+**Sauvegarde :** copiez régulièrement `bmo2.db` (une fois par semaine, par
+exemple) vers un autre emplacement ; c'est la sauvegarde complète.
+
+💡 Pour un confort optimal, créez sur le bureau un **raccourci** vers
+`Lancer_BMO_2.0.bat` du dossier partagé.
 
 ## 3. Utilisation au quotidien
 

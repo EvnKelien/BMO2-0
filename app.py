@@ -27,8 +27,8 @@ UTILISATEUR = "local"
 def get_db():
     if "db" not in g:
         g.db = ouvrir_connexion()
-        g.db.execute("PRAGMA journal_mode = WAL")
-        g.db.execute("PRAGMA busy_timeout = 10000")
+        g.db.execute("PRAGMA journal_mode = DELETE")
+        g.db.execute("PRAGMA busy_timeout = 30000")
     return g.db
 
 
@@ -685,10 +685,11 @@ if __name__ == "__main__":
     init_db()
     print("")
     print("  BMO 2.0 est lancé !")
-    print("  - Sur ce PC : http://127.0.0.1:5000")
-    print("  - Depuis le réseau : http://ADRESSE-IP-DE-CE-PC:5000")
-    print("    (les adresses IP sont affichées par Lancer_Serveur_BMO.bat)")
+    print("  Ouvrez votre navigateur à l'adresse : http://127.0.0.1:5000")
+    print("  (elle s'ouvre normalement toute seule)")
+    print("  La base de données est celle du dossier partagé ;")
+    print("  les modifications sont visibles par tous les utilisateurs.")
     print("  Laissez cette fenêtre ouverte pendant l'utilisation ;")
     print("  fermez-la pour arrêter l'application.")
     print("")
-    app.run(host="0.0.0.0", port=5000, threaded=True, debug=False)
+    app.run(host="127.0.0.1", port=5000, threaded=True, debug=False)
