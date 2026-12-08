@@ -5,7 +5,10 @@ Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
 """
 import csv
 import io
+import os
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from functools import wraps
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
@@ -13,6 +16,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
 
 from database import get_db as ouvrir_connexion
 from database import init_db
+from import_excel import importer_excel
 
 app = Flask(__name__)
 app.secret_key = "bmo2-local-secret-changez-moi"
@@ -650,6 +654,29 @@ def export(quoi):
     else:
         abort(404)
     return exporter_csv(entete, lignes)
+
+
+# ------------------------------------------------------------------------ import
+@app.route("/import", methods=["GET", "POST"])
+def importer():
+    if request.method == "POST":
+        fichier = request.files.get("fichier")
+        if not fichier or not fichier.filename.lower().endswith((".xlsx", ".xlsm")):
+            flash("Merci de choisir un fichier Excel (.xlsx).", "erreur")
+            return redirect(url_for("importer"))
+        temp = Path(tempfile.gettempdir()) / f"import_bmo_{os.getpid()}.xlsx"
+        fichier.save(temp)
+        try:
+            stats, _ = importer_excel(temp)
+        except Exception as e:
+            flash(f"Échec de l'import : {e}", "erreur")
+            return redirect(url_for("importer"))
+        finally:
+            temp.unlink(missing_ok=True)
+        resume = " · ".join(f"{t} : {n}" for t, n in sorted(stats.items()))
+        flash(f"Import réussi — {resume}", "ok")
+        return redirect(url_for("accueil"))
+    return render_template("import.html")
 
 
 if __name__ == "__main__":

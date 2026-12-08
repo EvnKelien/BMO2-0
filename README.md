@@ -42,12 +42,15 @@ Toutes vos données sont dans le fichier **`bmo2.db`**, à côté de l'applicati
 Copiez-le de temps en temps sur une clé USB ou un emplacement réseau :
 c'est votre sauvegarde complète.
 
-## 4. Import de vos données Access
+## 4. Import de vos données (Excel)
 
-Un assistant d'import pourra être ajouté : il suffira d'exporter vos tables
-Access au format CSV (clic droit sur la table → *Exporter* → *Fichier texte*).
-En attendant, les référentiels se saisissent directement dans la page
-**Référentiels**, et les engins dans la page **Engins**.
+1. Dans la barre du haut, ouvrez **Import Excel**.
+2. Choisissez votre fichier `.xlsx` (un onglet = une table : BMO, UNITE, ATX,
+   HCO, FAMILLE...) et cliquez sur **Lancer l'import**.
+3. Les données remplacent celles de la base (une sauvegarde
+   `bmo2.db.avant-import` est créée automatiquement).
+
+⚠️ La colonne `USR_MDP` (mots de passe) n'est jamais importée.
 
 ## 5. Structure des données
 

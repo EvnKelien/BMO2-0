@@ -14,6 +14,7 @@
     <a href="{{ url_for('engins') }}" {% if request.endpoint and request.endpoint.startswith('engin') %}class="actif"{% endif %}>Engins</a>
     <a href="{{ url_for('interventions') }}" {% if request.endpoint and request.endpoint.startswith('intervention') %}class="actif"{% endif %}>Interventions</a>
     <a href="{{ url_for('referentiels') }}" {% if request.endpoint and request.endpoint.startswith('referentiel') %}class="actif"{% endif %}>Référentiels</a>
+    <a href="{{ url_for('importer') }}" {% if request.endpoint == 'importer' %}class="actif"{% endif %}>Import Excel</a>
     <div class="exports">
       <span>Export :</span>
       <a href="{{ url_for('export', quoi='engins') }}">Engins (CSV)</a>

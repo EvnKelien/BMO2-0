@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block contenu %}
+<h1>Import des données depuis Excel</h1>
+
+<div class="carte" style="margin-bottom:20px">
+  <p style="margin-top:0">Chargez un fichier <strong>.xlsx</strong> contenant vos données,
+  avec <strong>un onglet par table</strong> (BMO, UNITE, ATX, HCO...).</p>
+  <ul>
+    <li>Les onglets reconnus : <code>DT</code>, <code>ATX</code>, <code>UNITE</code>,
+        <code>FAMILLE</code>, <code>SOUS-FAMILLE</code>, <code>ETAT</code>,
+        <code>STATUT</code>, <code>VALIDATION</code>, <code>BAREME</code>,
+        <code>BMO</code>, <code>HCO</code>, <code>IMMOBILISATION</code>,
+        <code>ERREURS</code>, <code>USER</code>.</li>
+    <li>La première ligne de chaque onglet doit contenir les noms de colonnes.</li>
+    <li>⚠️ La colonne <code>USR_MDP</code> (mots de passe) n'est <strong>jamais</strong> importée.</li>
+    <li><strong>Attention :</strong> l'import <strong>remplace</strong> les données actuelles
+        (les interventions saisies dans BMO 2.0 seront perdues). Une sauvegarde
+        <code>bmo2.db.avant-import</code> est créée automatiquement à côté de la base.</li>
+  </ul>
+</div>
+
+<form class="formulaire" method="post" enctype="multipart/form-data">
+  <div class="ligne">
+    <label class="pleine">Fichier Excel (.xlsx)
+      <input type="file" name="fichier" accept=".xlsx,.xlsm" required>
+    </label>
+  </div>
+  <button class="bouton" type="submit"
+          onclick="return confirm('L\'import va REMPLACER les données actuelles. Continuer ?');">
+    Lancer l'import
+  </button>
+</form>
+{% endblock %}
