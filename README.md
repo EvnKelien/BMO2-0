@@ -22,7 +22,30 @@ et ajoute le **suivi des interventions**.
 
 > La deuxième fois, ça démarre en quelques secondes.
 
-## 2. Utilisation au quotidien
+## 2. Mode réseau : plusieurs utilisateurs (recommandé)
+
+Un seul PC fait tourner l'application (le « PC serveur ») ; les autres
+utilisateurs ouvrent simplement l'adresse dans leur navigateur, **sans rien
+installer** chez eux.
+
+1. **Sur le PC serveur** : double-cliquez sur `Lancer_Serveur_BMO.bat`.
+   - La fenêtre affiche les adresses IP : donnez-la aux utilisateurs
+     (format : `http://ADRESSE:5000`).
+   - Au premier lancement, acceptez l'autorisation réseau Windows
+     (« Autoriser l'accès », réseaux privés).
+   - Laissez cette fenêtre ouverte : c'est le serveur de l'application.
+2. **Sur les PC utilisateurs** : ouvrez `Ouvrir_BMO_Serveur.bat`
+   (après avoir modifié dedans l'adresse du PC serveur, une seule fois),
+   ou tapez directement l'adresse dans le navigateur.
+
+💡 Installez le dossier sur le **disque local** du PC serveur (ex.
+`Documents\BMO2-0`) : la base de données est sollicitée à chaque clic,
+un disque local est bien plus rapide et fiable qu'un partage réseau.
+
+⚠️ Tant que la fenêtre serveur est ouverte, tout le monde peut consulter et
+modifier les données (pas encore de comptes utilisateurs ni de mots de passe).
+
+## 3. Utilisation au quotidien
 
 | Pour... | Faire |
 |---|---|
@@ -36,13 +59,13 @@ et ajoute le **suivi des interventions**.
 | Gérer les listes (agences, unités, familles...) | Page **Référentiels** |
 | Exporter vers Excel | En haut de chaque page : « Export Engins (CSV) » ou « Interventions (CSV) » |
 
-## 3. Sauvegarde
+## 4. Sauvegarde
 
 Toutes vos données sont dans le fichier **`bmo2.db`**, à côté de l'application.
 Copiez-le de temps en temps sur une clé USB ou un emplacement réseau :
 c'est votre sauvegarde complète.
 
-## 4. Import de vos données (Excel)
+## 5. Import de vos données (Excel)
 
 1. Dans la barre du haut, ouvrez **Import Excel**.
 2. Choisissez votre fichier `.xlsx` (un onglet = une table : BMO, UNITE, ATX,
@@ -52,7 +75,7 @@ c'est votre sauvegarde complète.
 
 ⚠️ La colonne `USR_MDP` (mots de passe) n'est jamais importée.
 
-## 5. Structure des données
+## 6. Structure des données
 
 Reprise de BMO.accdb :
 
@@ -69,7 +92,7 @@ Ajout BMO 2.0 :
 - `INTERVENTION` — suivi des interventions par engin (type, date, coût, intervenant)
 - `TYPE_INTERVENTION` — types d'intervention
 
-## 6. Démarrage manuel (sans le .bat)
+## 7. Démarrage manuel (sans le .bat)
 
 ```bash
 python -m venv .venv
