@@ -6,6 +6,7 @@ Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
 import csv
 import io
 import os
+import sqlite3
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -41,6 +42,15 @@ def fermer_connexion(exception):
 
 def now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+@app.errorhandler(sqlite3.OperationalError)
+def erreur_base(exception):
+    if "locked" in str(exception):
+        flash("La base de données est momentanément occupée par un autre "
+              "utilisateur. Réessayez dans quelques instants.", "erreur")
+        return redirect(request.referrer or url_for("accueil"))
+    raise exception
 
 
 @app.template_filter("frdate")
