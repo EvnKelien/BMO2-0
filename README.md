@@ -85,6 +85,14 @@ partie du ZIP, seule la base elle-même contient les données) :
 Vérifiez aussi que la base `bmo2.db` se trouve bien **dans le même dossier que
 l'application** (le dossier partagé), pas dans un autre répertoire.
 
+À noter : si le fichier `bmo2.db` est absent, l'application en recrée un
+automatiquement au démarrage avec **tous les référentiels d'origine** (DT, ATX,
+UP, familles, sous-familles, barèmes, états, statuts, validations). Seuls les
+engins et leur historique demandent alors un import Excel. La base réelle ne
+fait jamais partie du ZIP ni du dépôt GitHub : elle vit uniquement dans le
+dossier partagé, pour ne pas écraser les données des utilisateurs lors d'une
+mise à jour.
+
 1. Dans la barre du haut, ouvrez **Import Excel**.
 2. Choisissez votre fichier `.xlsx` (un onglet = une table : BMO, UNITE, ATX,
    HCO, FAMILLE...) et cliquez sur **Lancer l'import**.
