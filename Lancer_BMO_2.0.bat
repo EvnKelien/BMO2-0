@@ -35,14 +35,14 @@ if errorlevel 1 (
 echo  Composants OK.
 echo.
 echo  Demarrage du serveur BMO 2.0...
-echo  Le navigateur va s'ouvrir automatiquement sur http://127.0.0.1:5000
-echo  Si la page reste inaccessible, patientez quelques secondes puis
-echo  rafraichissez la page (F5).
+echo  Le dossier etant sur un partage reseau, le premier demarrage peut
+echo  prendre 10 a 30 secondes. Le navigateur s'ouvrira automatiquement
+echo  des que le serveur sera pret. Ne fermez pas cette fenetre !
 echo.
 echo  IMPORTANT : laissez cette fenetre ouverte pendant l'utilisation.
 echo  Pour arreter l'application : fermez cette fenetre.
 echo.
-start "" cmd /c "timeout /t 3 >nul & start http://127.0.0.1:5000"
+start "" /min cmd /c ""%~dp0ouvrir_navigateur.bat""
 python app.py
 
 echo.
