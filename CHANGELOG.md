@@ -250,3 +250,98 @@ Chaque version correspond à un ou plusieurs commits publiés sur ce dépôt.
   - l'application recopie l'icône à chaque lancement si elle a été mise à
     jour.
   L'icône du Bureau s'affiche donc de façon fiable.
+
+## Version 2.0.0 — 09/12/2026 — Version majeure : audit sécurité, robustesse et optimisation
+
+Audit complet (OWASP + robustesse + performance) livré en version majeure.
+Références : S1–S11 = audit de sécurité, R1–R6 = audit de robustesse, P1–P4 = optimisation.
+Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
+
+### Sécurité
+
+- **S1 (Élevée)** — XSS stockée sur la carte : les textes affichés dans les
+  marqueurs (code postal, détail par famille) sont désormais **échappés** côté
+  serveur avant d'être injectés dans la page.
+- **S2 (Moyenne)** — clé de session : plus aucune valeur en dur. Elle est
+  générée automatiquement et stockée dans le dossier local du poste
+  (`%LOCALAPPDATA%\BMO 2.0\secret.txt`), ou fournie par la variable
+  d'environnement `BMO_SECRET_KEY`.
+- **S3 (Moyenne)** — protection CSRF : tout POST dont l'origine (en-tête
+  `Origin`/`Referer`) vient d'un autre site est refusé (403) ; cookie de
+  session `SameSite=Lax`. Le bouton « Quitter » est couvert.
+- **S4 (Moyenne)** — exports CSV : une cellule texte commençant par `= + - @`
+  ou une tabulation est préfixée d'une apostrophe pour neutraliser l'injection
+  de formule à l'ouverture dans Excel.
+- **S5 (Moyenne)** — toutes les conversions numériques (formulaire engin,
+  relevés, interventions, référentiels) sont sécurisées : une valeur non
+  numérique affiche un message clair au lieu d'une page d'erreur technique.
+- **S6 (Moyenne)** — import Excel limité à **50 Mo** (`MAX_CONTENT_LENGTH`).
+- **S7 (Faible)** — en-têtes de sécurité sur toutes les pages :
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: same-origin` et `Content-Security-Policy` (polices et
+  scripts limités à l'application et à unpkg.com ; images de tuiles limitées
+  à OpenStreetMap).
+- **S8 (Faible)** — le géocodage ne contacte l'API que pour un code postal à
+  exactement 5 chiffres ; la réponse HTTP est limitée à 64 Ko.
+- **S9 (Faible)** — la variable de test `BMO_USER` n'est prise en compte que
+  si `BMO_PERMETTRE_SURCHARGE=1` : l'identifiant Windows de la session fait
+  foi sur les postes de production.
+- **S10 (Faible)** — en cas d'échec d'import, l'utilisateur voit un message
+  générique ; le détail technique est consigné dans `journal.txt`, jamais
+  affiché.
+- **S11 (Faible)** — dépendances épinglées (`flask==3.1.3`,
+  `openpyxl==3.1.5`), versions sans CVE connue à date (pip-audit).
+
+### Robustesse
+
+- **R1** — sauvegarde quotidienne réalisée avec l'**API de sauvegarde SQLite**
+  (copie cohérente même si la base est modifiée pendant la copie), repli
+  automatique sur copie simple.
+- **R2** — le cache de géocodage distingue un **code postal inconnu** (mis en
+  cache définitivement) d'un **échec réseau** (nouvelle tentative après 24 h) :
+  une coupure Internet ne fige plus la carte pour toujours.
+- **R3** — la page « base occupée » (503) couvre aussi les autres pannes
+  d'accès SQLite : fichier injoignable sur le partage, erreur disque.
+- **R4** — **anti-double-soumission** : jeton unique consommé au premier envoi
+  sur la création d'engin, les relevés de compteur et les interventions, et
+  bouton désactivé dès l'envoi (les doublons d'enregistrements sont évités).
+- **R5** — dates contrôlées au format AAAA-MM-JJ (formulaire engin, relevés,
+  interventions, date de sortie) : message clair si la date est invalide.
+- **R6** — bornes numériques : valeur d'achat 0–10 000 000, compteur
+  H/km 0–100 000, année de remplacement 1950–2100, compteur horaire 0–100 000,
+  coût d'intervention 0–1 000 000, heures 0–10 000.
+- **R7 (accepté)** — en cas d'écriture simultanée sur la même fiche, le
+  dernier enregistrement gagne (comportement inchangé, documenté).
+- **R8 (accepté)** — les très gros imports peuvent dépasser le délai du
+  navigateur (3 min) ; l'import se termine néanmoins côté serveur.
+
+### Performance
+
+- **P1** — ouverture d'une fiche engin : requête directe `WHERE ID = ?` au
+  lieu d'un parcours complet du parc. Mesuré (base de 2 000 engins) :
+  ~116 ms → ~0,3 ms par ouverture.
+- **P2** — ajout de **7 index** (HCO, INTERVENTION, historique des statuts,
+  pièces jointes, et BMO par unité/famille/statut) : accélère listes, fiches
+  et compteurs. Mesuré : `/engins` 1 195 ms → 81 ms ; `/engins/1`
+  1 185 ms → 5 ms.
+- **P3** — la carte n'attend plus l'API de géocodage : la page d'accueil
+  s'affiche immédiatement avec les sites déjà connus, les autres code postaux
+  sont résolus **en tâche de fond** et la carte se complète toute seule.
+  Mesuré (premier affichage avec cache vide) : **88,9 s → 54 ms**.
+- **P4** — code mort supprimé (import inutilisé) ; vérification pyflakes
+  propre sur les fichiers Python.
+
+### Migration et déploiement
+
+- Recopier le dossier de l'application dans le partage (remplacer l'ancien).
+- Au premier démarrage, la base est **mise à niveau automatiquement**
+  (colonne `DATE_ECHEC` du cache de géocodage + 7 index) : aucune manipulation
+  manuelle.
+- Exécuter `Créer le raccourci.bat` sur chaque poste (icône), comme pour les
+  versions précédentes.
+- Nouvelles variables d'environnement **optionnelles** (voir `.env.example`) :
+  `BMO_SECRET_KEY` (clé de session personnalisée) et
+  `BMO_PERMETTRE_SURCHARGE=1` (tests/développement uniquement).
+- Comportement visible : au premier affichage de la carte après une mise à
+  jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
+  au lieu de bloquer l'ouverture de la page.

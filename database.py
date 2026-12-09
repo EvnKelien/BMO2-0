@@ -101,7 +101,8 @@ CREATE TABLE IF NOT EXISTS DROITS (
 CREATE TABLE IF NOT EXISTS GEO_CACHE (
     CP TEXT PRIMARY KEY,
     LAT REAL,
-    LON REAL
+    LON REAL,
+    DATE_ECHEC TEXT
 );
 
 CREATE TABLE IF NOT EXISTS BMO (
@@ -487,6 +488,16 @@ def get_db():
     return conn
 
 
+INDEXES = [
+    "CREATE INDEX IF NOT EXISTS IDX_HCO_BMO ON HCO(BMO_ID)",
+    "CREATE INDEX IF NOT EXISTS IDX_INTERVENTION_BMO ON INTERVENTION(BMO_ID)",
+    "CREATE INDEX IF NOT EXISTS IDX_HISTO_BMO ON T_BMO_HISTO_STATUT(BMO_ID)",
+    "CREATE INDEX IF NOT EXISTS IDX_BMO_PJ ON BMO_PJ(BMO_ID)",
+    "CREATE INDEX IF NOT EXISTS IDX_BMO_UNI ON BMO(UNI_ID)",
+    "CREATE INDEX IF NOT EXISTS IDX_BMO_FAM ON BMO(FAM_ID)",
+    "CREATE INDEX IF NOT EXISTS IDX_BMO_STA ON BMO(STA_ID)",
+]
+
 RETENTION_SAUVEGARDES_JOURS = 30
 _derniere_sauvegarde = None
 
@@ -509,7 +520,7 @@ def sauvegarde_quotidienne():
         cible = dossier / f"bmo2_{jour}.db"
         if not cible.exists():
             temp = dossier / (cible.name + ".tmp")
-            shutil.copy2(chemin, temp)
+            sauvegarde_coherente(chemin, temp)
             os.replace(temp, cible)
             os.utime(cible)
         limite = time.time() - RETENTION_SAUVEGARDES_JOURS * 86400
@@ -518,6 +529,35 @@ def sauvegarde_quotidienne():
                 ancienne.unlink()
     except OSError:
         pass
+
+
+def sauvegarde_coherente(chemin, cible_temp):
+    """Copie la base de facon coherente meme si elle est modifiee pendant la
+    copie, via l'API de sauvegarde de SQLite (page par page). Repli sur une
+    copie de fichier simple si l'API echoue (base verrouillee par exemple)."""
+    source = dest = None
+    try:
+        source = sqlite3.connect(chemin)
+        dest = sqlite3.connect(cible_temp)
+        source.backup(dest)
+    except sqlite3.Error:
+        shutil.copy2(chemin, cible_temp)
+        return
+    finally:
+        if source is not None:
+            source.close()
+        if dest is not None:
+            dest.close()
+
+
+def migrer_geo_cache(conn):
+    """Ajoute la colonne DATE_ECHEC a GEO_CACHE sur les bases creees avant
+    la version 2.0. Elle distingue un code postal inconnu (echec definitif,
+    aucune nouvelle tentative) d'un echec reseau (nouvelle tentative apres
+    24 h). Idempotent."""
+    colonnes = [ligne[1] for ligne in conn.execute("PRAGMA table_info(GEO_CACHE)")]
+    if colonnes and "DATE_ECHEC" not in colonnes:
+        conn.execute("ALTER TABLE GEO_CACHE ADD COLUMN DATE_ECHEC TEXT")
 
 
 def migrer_fin_vers_remplacement(conn):
@@ -534,7 +574,10 @@ def migrer_fin_vers_remplacement(conn):
 def init_db():
     conn = get_db()
     conn.executescript(SCHEMA)
+    migrer_geo_cache(conn)
     migrer_fin_vers_remplacement(conn)
+    for index in INDEXES:
+        conn.execute(index)
     for table, rows in SEEDS.items():
         count = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         if count == 0:

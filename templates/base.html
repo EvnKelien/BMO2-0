@@ -41,6 +41,13 @@
   {% endwith %}
   {% block contenu %}{% endblock %}
 </main>
-<footer>BMO 2.0 — gestion locale du parc d'engins (inspirée de la base BMO)</footer>
+<footer>BMO 2.0 (version {{ version }}) — gestion locale du parc d'engins (inspirée de la base BMO)</footer>
+<script>
+/* Anti double-envoi : le bouton est désactivé dès que le formulaire part. */
+document.addEventListener('submit', function (e) {
+  var bouton = e.target.querySelector('button[type="submit"], input[type="submit"]');
+  if (bouton) { setTimeout(function () { bouton.disabled = true; }, 0); }
+});
+</script>
 </body>
 </html>

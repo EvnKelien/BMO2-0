@@ -167,6 +167,7 @@
     {% if not verrouillee %}
     <h2>Ajouter une intervention</h2>
     <form class="formulaire" method="post" action="{{ url_for('intervention_ajouter', engin_id=engin['ID']) }}">
+      <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
       <div class="ligne">
         <label>Type
           <select name="TYP_ID">
@@ -217,6 +218,7 @@
     {% if not verrouillee %}
     <h2>Ajouter un relevé de compteur</h2>
     <form class="formulaire" method="post" action="{{ url_for('hco_ajouter', engin_id=engin['ID']) }}">
+      <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
       <div class="ligne">
         <label>Date du relevé <input type="date" name="HCO_DATE_HC" required></label>
         <label>Valeur (heures) <input type="text" name="HCO_VALEUR_HC" required placeholder="Ex. : 1234"></label>

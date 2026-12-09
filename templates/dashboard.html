@@ -38,7 +38,7 @@
 </div>
 
 <h2>Localisation des engins</h2>
-{% if carte_marqueurs %}
+{% if carte_marqueurs or carte_en_cours %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <div id="carte-engins"></div>
@@ -48,8 +48,9 @@
   {% endfor %}
   <span class="legende-note">Une pastille par code postal : le nombre en bas à droite indique les engins présents sur le site. Cliquez pour le détail.</span>
 </div>
+<p class="rien" id="carte-encours" {% if not carte_en_cours %}hidden{% endif %}>Localisation des engins en cours : les nouveaux sites apparaissent automatiquement sur la carte.</p>
 {% if carte_non_localises %}
-<p class="rien">{{ carte_non_localises }} engin{{ 's' if carte_non_localises > 1 }} de ces familles n{{ 'e' if carte_non_localises > 1 }} peut {{ 'être' if carte_non_localises > 1 else 'être' }} positionn{{ 'és' if carte_non_localises > 1 else 'é' }} (code postal absent ou inconnu).</p>
+<p class="rien">{{ carte_non_localises }} engin{{ 's' if carte_non_localises > 1 }} de ces familles ne peut {{ 'être' if carte_non_localises > 1 else 'être' }} positionn{{ 'és' if carte_non_localises > 1 else 'é' }} (code postal absent ou inconnu).</p>
 {% endif %}
 <script>
 var marqueursCarte = {{ carte_marqueurs|tojson }};
@@ -58,17 +59,39 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 18,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(carte);
-marqueursCarte.forEach(function (m) {
-  var icone = L.divIcon({
-    className: '',
-    html: '<div class="marqueur-carte" style="background:' + m.couleur + '">' + m.icone +
-          '<span class="compteur-carte">' + m.total + '</span></div>',
-    iconSize: [40, 40], iconAnchor: [20, 38], popupAnchor: [0, -40]
+var coucheMarqueurs = L.layerGroup().addTo(carte);
+function ajouterMarqueurs(liste) {
+  coucheMarqueurs.clearLayers();
+  liste.forEach(function (m) {
+    var icone = L.divIcon({
+      className: '',
+      html: '<div class="marqueur-carte" style="background:' + m.couleur + '">' + m.icone +
+            '<span class="compteur-carte">' + m.total + '</span></div>',
+      iconSize: [40, 40], iconAnchor: [20, 38], popupAnchor: [0, -40]
+    });
+    L.marker([m.lat, m.lon], {icon: icone}).addTo(coucheMarqueurs)
+      .bindPopup('<b>' + m.cp + '</b><br>' + m.detail +
+                 '<br><a href="{{ url_for("engins") }}?loc=' + m.cp + '">Voir dans la page Engins</a>');
   });
-  L.marker([m.lat, m.lon], {icon: icone}).addTo(carte)
-    .bindPopup('<b>' + m.cp + '</b><br>' + m.detail +
-               '<br><a href="{{ url_for("engins") }}?loc=' + m.cp + '">Voir dans la page Engins</a>');
-});
+}
+ajouterMarqueurs(marqueursCarte);
+/* La localisation se poursuit en arrière-plan : la carte se complète seule. */
+var essais = 0;
+function actualiserCarte() {
+  fetch('{{ url_for("carte_marqueurs_json") }}')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      ajouterMarqueurs(d.marqueurs);
+      var note = document.getElementById('carte-encours');
+      if (note) { note.hidden = !d.en_cours; }
+      if (d.en_cours && essais < 100) {
+        essais += 1;
+        setTimeout(actualiserCarte, 3000);
+      }
+    })
+    .catch(function () {});
+}
+{% if carte_en_cours %}setTimeout(actualiserCarte, 3000);{% endif %}
 </script>
 {% else %}
 <p class="rien">Aucun engin des familles Tracteurs, Chenillards, Engins d'exploitation ou Pelles n'est localisable pour le moment (le champ Localisation (CP) doit contenir le code postal de la commune de stationnement).</p>

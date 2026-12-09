@@ -3,6 +3,7 @@
 <h1>{{ titre }}</h1>
 
 <form class="formulaire" method="post">
+  <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
   <h2>Identification</h2>
   <div class="ligne">
     <label>Marque

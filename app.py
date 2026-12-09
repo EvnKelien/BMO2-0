@@ -2,12 +2,16 @@
 
 Structure issue de la base Access BMO.accdb, enrichie du suivi des interventions.
 Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
+Version : 2.0.0 (voir CHANGELOG.md)
 """
 import csv
 import getpass
+import html
 import io
 import json
 import os
+import re
+import secrets
 import socket
 import sqlite3
 import subprocess
@@ -17,20 +21,49 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import uuid
 import webbrowser
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
-from functools import wraps
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
-                   request, url_for)
+                   request, session, url_for)
 
 from database import DB_PATH, get_db as ouvrir_connexion
 from database import init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
+APP_VERSION = "2.0.0"
+
 app = Flask(__name__)
-app.secret_key = "bmo2-local-secret-changez-moi"
+app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+
+
+def charger_secret():
+    """Cle de session sans valeur en dur : variable d'environnement
+    BMO_SECRET_KEY si elle existe, sinon fichier secret genere une fois pour
+    toutes dans le dossier local du poste : LOCALAPPDATA / BMO 2.0 / secret.txt."""
+    secret = os.environ.get("BMO_SECRET_KEY", "").strip()
+    if secret:
+        return secret
+    dossier = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "BMO 2.0"
+    fichier = dossier / "secret.txt"
+    try:
+        if fichier.exists():
+            contenu = fichier.read_text(encoding="utf-8").strip()
+            if contenu:
+                return contenu
+        dossier.mkdir(parents=True, exist_ok=True)
+        secret = secrets.token_hex(32)
+        fichier.write_text(secret, encoding="utf-8")
+        return secret
+    except OSError:
+        return secrets.token_hex(32)
+
+
+app.secret_key = charger_secret()
 
 UTILISATEUR = "local"
 
@@ -45,7 +78,14 @@ CHAMPS_EXPLOITATION = {"STA_ID", "ETA_ID", "BMO_VALHA", "BMO_DATEHC",
 
 
 def identifiant_session():
-    return (os.environ.get("BMO_USER") or getpass.getuser()).strip().lower()
+    # S9 : la surcharge par BMO_USER (usage tests/dev) n'est acceptee que si
+    # la variable BMO_PERMETTRE_SURCHARGE = 1 ; sinon l'identifiant Windows
+    # de la session ouverte fait foi.
+    if os.environ.get("BMO_PERMETTRE_SURCHARGE") == "1":
+        surcharge = os.environ.get("BMO_USER", "").strip()
+        if surcharge:
+            return surcharge.lower()
+    return getpass.getuser().strip().lower()
 
 
 def utilisateur_courant():
@@ -99,10 +139,42 @@ def exiger_admin():
 def controler_acces():
     if request.blueprint == "static" or request.endpoint is None:
         return
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not meme_origine():
+        abort(403)
     sauvegarde_quotidienne()
     if utilisateur_courant() is None:
         return render_template("acces_refuse.html",
                                login=identifiant_session()), 403
+
+
+def meme_origine():
+    """S3 : protection CSRF. Un POST venu d'un autre site (Origine ou Referer
+    d'un autre hote) est refuse. Les navigateurs envoient l'entete Origin sur
+    chaque POST de formulaire ; s'il est absent (navigateur ancien ou client
+    non navigateur, qui ne portent pas de session), la requete est acceptee."""
+    en_tete = request.headers.get("Origin") or request.headers.get("Referer")
+    if not en_tete:
+        return True
+    try:
+        hote = urllib.parse.urlsplit(en_tete).netloc
+    except ValueError:
+        return False
+    return hote == request.host
+
+
+@app.after_request
+def en_tetes_securite(reponse):
+    """S7 : en-tetes de securite de base pour l'interface web locale."""
+    reponse.headers["X-Content-Type-Options"] = "nosniff"
+    reponse.headers["X-Frame-Options"] = "DENY"
+    reponse.headers["Referrer-Policy"] = "same-origin"
+    reponse.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://unpkg.com; "
+        "style-src 'self' 'unsafe-inline' https://unpkg.com; "
+        "img-src 'self' data: https://*.tile.openstreetmap.org; "
+        "connect-src 'self'; font-src 'self'; frame-ancestors 'none'")
+    return reponse
 
 
 def get_db():
@@ -154,9 +226,58 @@ def arreter_instance_precedente():
 
 @app.errorhandler(sqlite3.OperationalError)
 def erreur_base(exception):
-    if "locked" in str(exception):
+    """R3 : la page « base occupee » couvre aussi les autres pannes d'acces
+    SQLite (base verrouillee, fichier injoignable sur le partage reseau,
+    erreur disque) au lieu d'une page d'erreur technique."""
+    message = str(exception).lower()
+    if any(mot in message for mot in ("locked", "unable to open", "disk i/o")):
         return render_template("base_occupee.html"), 503
     raise exception
+
+
+@app.errorhandler(413)
+def erreur_fichier_trop_gros(exception):
+    """S6 : fichier d'import au-dela de la limite (50 Mo)."""
+    flash("Fichier trop volumineux : la limite est de 50 Mo.", "erreur")
+    return redirect(url_for("importer"))
+
+
+def journaliser(message):
+    """S10 : detail technique d'une erreur dans journal.txt (a cote de
+    l'application), jamais affiche a l'utilisateur."""
+    try:
+        with open(Path(__file__).parent / "journal.txt", "a",
+                  encoding="utf-8") as journal:
+            journal.write(f"[{now()}] {message}\n")
+    except OSError:
+        pass
+
+
+def jeton_formulaire():
+    """R4 : jeton anti-double-soumission. Un jeton unique est prepare pour
+    chaque formulaire affiche et consomme au premier envoi."""
+    jeton = uuid.uuid4().hex
+    jetons = session.setdefault("jetons", [])
+    jetons.append(jeton)
+    del jetons[:-50]
+    session.modified = True
+    return jeton
+
+
+def jeton_valide():
+    jeton = request.form.get("jeton", "")
+    jetons = session.get("jetons", [])
+    if jeton and jeton in jetons:
+        jetons.remove(jeton)
+        session.modified = True
+        return True
+    return False
+
+
+def refuser_double_envoi(url_retour):
+    flash("Ce formulaire a deja ete envoye (ou la page a expire). "
+          "La saisie a ete ignoree.", "erreur")
+    return redirect(url_retour)
 
 
 @app.route("/quitter", methods=["POST"])
@@ -204,6 +325,53 @@ def frdate(value):
         return datetime.strptime(str(value)[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
     except ValueError:
         return value
+
+
+# ------------------------------------------------------------ saisies securisees
+# R5 : les dates sont controlees au format AAAA-MM-JJ.
+DATE_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# R6 : bornes numeriques pragmatiques (valeur saisie, borne basse, borne haute).
+BORNES = {
+    "BMO_VALHA": (0, 10_000_000, "La valeur d'achat"),
+    "BMO_HEURES": (0, 100_000, "Le compteur H/km"),
+    "BMO_REMP": (1950, 2100, "L'annee de remplacement"),
+    "HCO_VALEUR_HC": (0, 100_000, "Le compteur horaire"),
+    "INT_COUT": (0, 1_000_000, "Le cout de l'intervention"),
+    "INT_HEURES": (0, 10_000, "Le nombre d'heures"),
+}
+
+
+def date_valide(texte):
+    if not texte:
+        return True
+    if not DATE_ISO.fullmatch(texte):
+        return False
+    try:
+        datetime.strptime(texte, "%Y-%m-%d")
+        return True
+    except ValueError:
+        return False
+
+
+def nombre_sur(texte, champ):
+    """S5 : convertit une saisie en nombre sans jamais lever d'exception.
+    Renvoie (valeur, message) ; message est None si la saisie est correcte
+    ou vide (None est alors renvoye)."""
+    brut = (texte or "").strip().replace(",", ".")
+    if brut == "":
+        return None, None
+    try:
+        valeur = float(brut)
+    except ValueError:
+        return None, (f"Le champ « {champ} » doit être un nombre "
+                      f"(point ou virgule comme séparateur décimal).")
+    if champ in BORNES:
+        bas, haut, libelle = BORNES[champ]
+        if not (bas <= valeur <= haut):
+            return None, (f"{libelle} doit être compris entre {bas} et "
+                          f"{haut:,}".replace(",", " ") + ".")
+    return valeur, None
 
 
 REFERENTIELS = {
@@ -327,7 +495,8 @@ def injecter_options():
 
 @app.context_processor
 def injecter_utilisateur():
-    return {"courant": utilisateur_courant()}
+    return {"courant": utilisateur_courant(), "version": APP_VERSION,
+            "jeton_formulaire": jeton_formulaire}
 
 
 def referentiel_existant(slug):
@@ -358,14 +527,24 @@ def valeur_fk(ref, champ, ligne):
 
 def inserer_referentiel(slug):
     ref = referentiel_existant(slug)
-    cols, vals = [], []
-    for nom, _, spec in ref["champs"]:
+    cols, vals, erreurs = [], [], []
+    for nom, libelle, spec in ref["champs"]:
         brut = request.form.get(nom, "").strip()
         if brut == "":
             continue
-        cols.append(nom)
-        vals.append(float(brut) if spec == "nombre" else brut)
-    if not cols:
+        if spec == "nombre":
+            valeur, message = nombre_sur(brut, libelle)
+            if message:
+                erreurs.append(message)
+                continue
+            cols.append(nom)
+            vals.append(valeur)
+        else:
+            cols.append(nom)
+            vals.append(brut)
+    if erreurs:
+        flash(" ".join(erreurs), "erreur")
+    elif not cols:
         flash("Aucune donnée saisie.", "erreur")
     else:
         get_db().execute(
@@ -379,11 +558,20 @@ def inserer_referentiel(slug):
 def maj_referentiel(slug, ligne_id):
     ref = referentiel_existant(slug)
     cle = ref["colonnes"][0][0]
-    set_parts, vals = [], []
-    for nom, _, spec in ref["champs"]:
+    set_parts, vals, erreurs = [], [], []
+    for nom, libelle, spec in ref["champs"]:
         brut = request.form.get(nom, "").strip()
         set_parts.append(f"{nom} = ?")
-        vals.append(float(brut) if brut != "" and spec == "nombre" else brut or None)
+        if brut != "" and spec == "nombre":
+            valeur, message = nombre_sur(brut, libelle)
+            if message:
+                erreurs.append(message)
+            vals.append(valeur)
+        else:
+            vals.append(brut or None)
+    if erreurs:
+        flash(" ".join(erreurs), "erreur")
+        return redirect(url_for("referentiel", slug=slug))
     vals.append(ligne_id)
     get_db().execute(f"UPDATE {ref['table']} SET {', '.join(set_parts)} WHERE {cle} = ?",
                      vals)
@@ -447,7 +635,7 @@ DERNIERE_DATE_RELEVE = ("(SELECT HCO_DATE_HC FROM HCO WHERE HCO.BMO_ID = BMO.ID 
                         "ORDER BY HCO_DATE_HC DESC, HCO_ID DESC LIMIT 1)")
 
 
-def requete_engins(filtres, atx=None):
+def requete_engins(filtres, atx=None, engin_id=None):
     sql = ("""SELECT BMO.*, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE,
                     UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE, STATUT.STA_LIBELLE,
                     ETAT.ETA_LIBELLE, VALIDATION.VAL_LIBELLE, BAREME.BAR_LIBELLE,
@@ -483,6 +671,9 @@ def requete_engins(filtres, atx=None):
     elif filtres.get("loc"):
         sql += " AND TRIM(BMO.BMO_LOC) = ?"
         params.append(filtres["loc"])
+    if engin_id is not None:
+        sql += " AND BMO.ID = ?"
+        params.append(engin_id)
     if atx is not None:
         sql += " AND UNITE.ATX_ID = ?"
         params.append(atx)
@@ -491,7 +682,9 @@ def requete_engins(filtres, atx=None):
 
 
 def ligne_engin(engin_id):
-    engins = [e for e in requete_engins({}, filtre_atx()) if e["ID"] == engin_id]
+    """P1 : lecture directe de la fiche (BMO.ID = ?) au lieu d'un parcours
+    complet du parc, tout en conservant le filtre ATX de l'utilisateur."""
+    engins = requete_engins({}, filtre_atx(), engin_id=engin_id)
     return engins[0] if engins else None
 
 
@@ -623,29 +816,55 @@ def champs_obligatoires_manquants(v):
 
 
 def champs_formulaire_engin(form):
+    """Lit le formulaire engin sans jamais lever d'exception (S5) et
+    verifie les dates (R5) et les bornes numeriques (R6).
+    Renvoie (valeurs, erreurs) ; valeurs["ID"] contient la cle etrangere
+    eventuellement fausse si une erreur a ete detectee."""
     noms = ["ID2", "FAM_ID", "SFA_ID", "BMO_MAR", "BMO_MOD", "BMO_IMMAT",
             "BMO_SERIE", "BMO_BLINDAGE", "UNI_ID", "BMO_SITE", "BMO_LOC",
             "BMO_IMMO", "BMO_OI", "BAR_ID", "STA_ID", "ETA_ID", "BMO_DATEHA",
             "BMO_VALHA", "BMO_REMP", "BMO_SOR", "BMO_HEURES",
             "BMO_DATEHC", "BMO_OBS", "VAL_ID", "BMO_OBSVAL"]
     valeurs = {}
+    erreurs = []
     for nom in noms:
         brut = form.get(nom, "").strip()
         if nom in ("BMO_VALHA", "BMO_REMP", "BMO_HEURES"):
-            valeurs[nom] = float(brut.replace(",", ".")) if brut else None
+            valeur, message = nombre_sur(brut, nom)
+            valeurs[nom] = valeur
+            if message:
+                erreurs.append(message)
         elif nom in ("FAM_ID", "SFA_ID", "UNI_ID", "BAR_ID", "STA_ID", "ETA_ID",
                      "VAL_ID"):
-            valeurs[nom] = int(brut) if brut else None
+            try:
+                valeurs[nom] = int(brut) if brut else None
+            except ValueError:
+                valeurs[nom] = None
+                erreurs.append(f"Le champ « {nom} » est invalide.")
         else:
             valeurs[nom] = brut or None
-    return valeurs
+    for nom in ("BMO_DATEHA", "BMO_DATEHC", "BMO_SOR"):
+        if not date_valide(valeurs.get(nom) or ""):
+            erreurs.append(f"Le champ « {nom} » doit être une date au format "
+                           "AAAA-MM-JJ (utilisez le calendrier du formulaire).")
+            valeurs[nom] = None
+    return valeurs, erreurs
+
+
+def cellule_csv(valeur):
+    """S4 : neutaralise l'injection de formule dans un tableur : une cellule
+    texte commencant par = + - @ ou une tabulation est prefixee d'une
+    apostrophe pour qu'Excel ne l'interprete pas."""
+    if isinstance(valeur, str) and valeur[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + valeur
+    return valeur
 
 
 def exporter_csv(entete, lignes):
     sortie = io.StringIO()
     writer = csv.writer(sortie, delimiter=";")
-    writer.writerow(entete)
-    writer.writerows(lignes)
+    writer.writerow([cellule_csv(c) for c in entete])
+    writer.writerows([[cellule_csv(c) for c in ligne] for ligne in lignes])
     return Response(
         "\ufeff" + sortie.getvalue(), mimetype="text/csv",
         headers={"Content-Disposition": "attachment; filename="
@@ -661,42 +880,107 @@ FAMILLES_CARTE = {
 }
 
 
-def geocoder_cp(db, cp):
-    """Renvoie (lat, lon) d'un code postal, via le cache en base puis l'API
-    publique geo.api.gouv.fr (officielle, gratuite, sans clé). Un code postal
-    introuvable est mis en cache comme non localise pour ne pas re-interroger
-    l'API a chaque affichage. Ne leve jamais d'exception."""
-    try:
-        ligne = db.execute("SELECT LAT, LON FROM GEO_CACHE WHERE CP = ?",
-                           (cp,)).fetchone()
-    except sqlite3.Error:
-        return (None, None)
-    if ligne is not None:
-        return (ligne["LAT"], ligne["LON"])
-    lat = lon = None
+CP_VALIDE = re.compile(r"^\d{5}$")
+TAILLE_REPONSE_MAX = 65536
+
+
+def geocoder_cp(cp):
+    """Interroge l'API publique geo.api.gouv.fr (officielle, gratuite, sans
+    cle) pour un code postal. S8 : le CP doit avoir 5 chiffres, la reponse
+    est lue au maximum sur 64 Ko. Renvoie un statut :
+    ("ok", lat, lon) / ("inconnu", None, None) / ("echec", None, None).
+    Ne leve jamais d'exception."""
+    if not CP_VALIDE.fullmatch(str(cp)):
+        return ("inconnu", None, None)
     try:
         url = ("https://geo.api.gouv.fr/communes?codePostal="
-               + urllib.parse.quote(cp) + "&fields=centre&format=json")
+               + urllib.parse.quote(str(cp)) + "&fields=centre&format=json")
         with urllib.request.urlopen(url, timeout=5) as reponse:
-            communes = json.loads(reponse.read().decode("utf-8"))
+            communes = json.loads(reponse.read(TAILLE_REPONSE_MAX).decode("utf-8"))
         if communes and communes[0].get("centre", {}).get("coordinates"):
             lon, lat = communes[0]["centre"]["coordinates"]
+            return ("ok", lat, lon)
+        return ("inconnu", None, None)
     except Exception:
-        pass
+        return ("echec", None, None)
+
+
+def coordonnees_en_cache(db, cp):
+    """R2 : lit le cache de geocodage. Renvoie (lat, lon) si le CP est connu,
+    None si une nouvelle tentative est necessaire (CP jamais demande, ou
+    echec reseau vieux de plus de 24 h), et (None, None) si le CP est
+    definitivement introuvable."""
+    ligne = db.execute(
+        "SELECT LAT, LON, DATE_ECHEC FROM GEO_CACHE WHERE CP = ?", (cp,)).fetchone()
+    if ligne is None:
+        return None
+    if ligne["LAT"] is not None and ligne["LON"] is not None:
+        return (ligne["LAT"], ligne["LON"])
+    if ligne["DATE_ECHEC"] is None:
+        return (None, None)
+    limite = (datetime.now() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    if str(ligne["DATE_ECHEC"]) < limite:
+        return None
+    return (None, None)
+
+
+def ecrire_cache_geo(cp, statut, lat, lon):
+    """R2 : enregistre le resultat du geocodage. Un CP inconnu (reponse de
+    l'API sans erreur) est mis en cache pour toujours ; un echec reseau est
+    date pour etre tente a nouveau 24 h plus tard."""
     try:
-        db.execute("INSERT INTO GEO_CACHE (CP, LAT, LON) VALUES (?, ?, ?)",
-                   (cp, lat, lon))
+        db = ouvrir_connexion()
+        db.execute("PRAGMA busy_timeout = 30000")
+        db.execute(
+            "INSERT INTO GEO_CACHE (CP, LAT, LON, DATE_ECHEC) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(CP) DO UPDATE SET LAT = ?, LON = ?, DATE_ECHEC = ?",
+            (cp, lat, lon, None if statut == "ok" else now(),
+             lat, lon, None if statut == "ok" else now()))
         db.commit()
+        db.close()
     except sqlite3.Error:
         pass
-    return (lat, lon)
 
 
-def donnees_carte(db, atx):
+_geocodage_verrou = threading.Lock()
+_geocodage_en_cours = False
+
+
+def geocoder_en_arriere_plan(cps):
+    """P3 : resout les code postaux manquants en tache de fond, un par un,
+    sans jamais bloquer l'affichage des pages."""
+    global _geocodage_en_cours
+    try:
+        for cp in cps:
+            statut, lat, lon = geocoder_cp(cp)
+            ecrire_cache_geo(cp, statut, lat, lon)
+    finally:
+        with _geocodage_verrou:
+            _geocodage_en_cours = False
+
+
+def lancer_geocodage_arriere_plan(cps):
+    global _geocodage_en_cours
+    if not cps:
+        return
+    with _geocodage_verrou:
+        if _geocodage_en_cours:
+            return
+        _geocodage_en_cours = True
+    threading.Thread(target=geocoder_en_arriere_plan, args=(list(cps),),
+                     daemon=True).start()
+
+
+def donnees_carte(db, atx, declencher=True):
     """Regroupe les engins des familles de la carte par code postal de
     stationnement (BMO_LOC) et prepare les marqueurs pour la page d'accueil.
     Un seul marqueur par code postal : icone de la famille la plus nombreuse
-    et compteur du nombre total d'engins du site."""
+    et compteur du nombre total d'engins du site.
+    P3 : aucun appel reseau ici -- seuls les CP deja en cache donnent un
+    marqueur ; les autres sont resolus en tache de fond et la carte se
+    complete toute seule. S1 : les textes affiches dans la carte sont
+    echappes (la page les reinjecte en HTML).
+    Renvoie (marqueurs, non_localises, geocodage_en_cours)."""
     familles = ", ".join(str(f) for f in FAMILLES_CARTE)
     sql = ("SELECT BMO.FAM_ID, BMO.BMO_LOC"
            " FROM BMO LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"
@@ -716,11 +1000,16 @@ def donnees_carte(db, atx):
         if engin["FAM_ID"] in FAMILLES_CARTE:
             site[engin["FAM_ID"]] += 1
     marqueurs = []
+    a_resoudre = []
     for cp, par_famille in sites.items():
         if not any(par_famille.values()):
             non_localises += 1
             continue
-        lat, lon = geocoder_cp(db, cp)
+        coords = coordonnees_en_cache(db, cp)
+        if coords is None:
+            a_resoudre.append(cp)
+            continue
+        lat, lon = coords
         if lat is None or lon is None:
             non_localises += sum(par_famille.values())
             continue
@@ -731,12 +1020,14 @@ def donnees_carte(db, atx):
             for f, n in sorted(par_famille.items(), key=lambda x: -x[1])
             if n > 0)
         marqueurs.append({
-            "lat": lat, "lon": lon, "cp": cp, "total": total,
+            "lat": lat, "lon": lon, "cp": html.escape(cp), "total": total,
             "couleur": FAMILLES_CARTE[famille_dominante]["couleur"],
             "icone": FAMILLES_CARTE[famille_dominante]["icone"],
-            "detail": detail,
+            "detail": html.escape(detail),
         })
-    return marqueurs, non_localises
+    if declencher:
+        lancer_geocodage_arriere_plan(a_resoudre)
+    return marqueurs, non_localises, bool(a_resoudre)
 
 
 # ---------------------------------------------------------------- page d'accueil
@@ -803,7 +1094,7 @@ def accueil():
         + "     (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))",
         ([atx] if atx is not None else [])
         + [VALIDATION_A_CORRIGER, STATUT_SORTIE]).fetchone()[0]
-    carte_marqueurs, carte_non_localises = donnees_carte(db, atx)
+    carte_marqueurs, carte_non_localises, carte_en_cours = donnees_carte(db, atx)
     carte_familles = [
         {"libelle": f["libelle"], "couleur": f["couleur"], "icone": f["icone"]}
         for f in FAMILLES_CARTE.values()]
@@ -813,7 +1104,17 @@ def accueil():
                            a_corriger=a_corriger,
                            carte_marqueurs=carte_marqueurs,
                            carte_familles=carte_familles,
+                           carte_en_cours=carte_en_cours,
                            carte_non_localises=carte_non_localises)
+
+
+@app.route("/carte/marqueurs")
+def carte_marqueurs_json():
+    """P3 : marqueurs de la carte en JSON, sans jamais bloquer : les CP pas
+    encore resolus arrivent en tache de fond et la page se re-actualise."""
+    marqueurs, non_localises, en_cours = donnees_carte(get_db(), filtre_atx())
+    return {"marqueurs": marqueurs, "non_localises": non_localises,
+            "en_cours": en_cours}
 
 
 # ---------------------------------------------------------------------- engins
@@ -833,11 +1134,16 @@ def engins():
 @app.route("/engins/nouveau", methods=["GET", "POST"])
 def engin_nouveau():
     if request.method == "POST":
-        v = champs_formulaire_engin(request.form)
+        if not jeton_valide():
+            return refuser_double_envoi(url_for("engin_nouveau"))
+        v, erreurs_saisie = champs_formulaire_engin(request.form)
         manquants = champs_obligatoires_manquants(v)
-        if manquants:
-            flash("Champs obligatoires manquants : "
-                  + ", ".join(lib for _, lib in manquants) + ".", "erreur")
+        if erreurs_saisie or manquants:
+            for message in erreurs_saisie:
+                flash(message, "erreur")
+            if manquants:
+                flash("Champs obligatoires manquants : "
+                      + ", ".join(lib for _, lib in manquants) + ".", "erreur")
             return render_template("engins/formulaire.html",
                                    engin=valeurs_affichage(v),
                                    erreurs=[champ for champ, _ in manquants],
@@ -909,11 +1215,14 @@ def engin_modifier(engin_id):
               "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
     if request.method == "POST":
-        v = champs_formulaire_engin(request.form)
+        v, erreurs_saisie = champs_formulaire_engin(request.form)
         manquants = champs_obligatoires_manquants(v)
-        if manquants:
-            flash("Champs obligatoires manquants : "
-                  + ", ".join(lib for _, lib in manquants) + ".", "erreur")
+        if erreurs_saisie or manquants:
+            for message in erreurs_saisie:
+                flash(message, "erreur")
+            if manquants:
+                flash("Champs obligatoires manquants : "
+                      + ", ".join(lib for _, lib in manquants) + ".", "erreur")
             return render_template("engins/formulaire.html",
                                    engin=dict(valeurs_affichage(v), ID=engin_id),
                                    erreurs=[champ for champ, _ in manquants],
@@ -986,8 +1295,15 @@ def engin_statut(engin_id):
               "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
     nouveau = request.form.get("STA_ID", "").strip()
-    sta = int(nouveau) if nouveau else None
+    try:
+        sta = int(nouveau) if nouveau else None
+    except ValueError:
+        flash("Statut invalide.", "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     date_sortie = request.form.get("BMO_SOR", "").strip() or None
+    if not date_valide(date_sortie):
+        flash("La date de sortie doit être une date au format AAAA-MM-JJ.", "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     if sta == id_statut_sortie() and not date_sortie and not engin["BMO_SOR"]:
         flash("La date de sortie du parc est obligatoire "
               "(date de vente ou de mise au rebut).", "erreur")
@@ -1014,21 +1330,27 @@ def hco_ajouter(engin_id):
     if fiche_verrouillee(engin):
         flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
+    if not jeton_valide():
+        return refuser_double_envoi(url_for("engin_detail", engin_id=engin_id))
     date = request.form.get("HCO_DATE_HC", "").strip()
-    valeur = request.form.get("HCO_VALEUR_HC", "").strip()
-    if not date or valeur == "":
-        flash("Date et valeur du compteur obligatoires.", "erreur")
+    valeur, message = nombre_sur(request.form.get("HCO_VALEUR_HC"), "HCO_VALEUR_HC")
+    if not date or not date_valide(date):
+        flash("Date du relevé obligatoire, au format AAAA-MM-JJ.", "erreur")
+    elif message:
+        flash(message, "erreur")
+    elif valeur is None:
+        flash("Valeur du compteur obligatoire.", "erreur")
     else:
         get_db().execute(
             """INSERT INTO HCO (BMO_ID, HCO_DATE_HC, HCO_VALEUR_HC, HCO_COMMENTAIRE,
                DTIN, LDAP_IN) VALUES (?, ?, ?, ?, ?, ?)""",
-            (engin_id, date, float(valeur.replace(",", ".")),
+            (engin_id, date, valeur,
              request.form.get("HCO_COMMENTAIRE", "").strip() or None, now(),
              ldap_courant()))
         get_db().execute(
             """UPDATE BMO SET BMO_HEURES = ?, BMO_DATEHC = ?, DTUP = ?, LDAP_UP = ?
                WHERE ID = ?""",
-            (float(valeur.replace(",", ".")), date, now(), ldap_courant(), engin_id))
+            (valeur, date, now(), ldap_courant(), engin_id))
         get_db().commit()
         flash("Relevé de compteur horaire enregistré.", "ok")
     return redirect(url_for("engin_detail", engin_id=engin_id))
@@ -1097,12 +1419,18 @@ def intervention_ajouter(engin_id):
     if fiche_verrouillee(engin):
         flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
+    if not jeton_valide():
+        return refuser_double_envoi(url_for("engin_detail", engin_id=engin_id))
     date = request.form.get("INT_DATE", "").strip()
-    if not date:
-        flash("La date de l'intervention est obligatoire.", "erreur")
+    cout, message_cout = nombre_sur(request.form.get("INT_COUT"), "INT_COUT")
+    heures, message_heures = nombre_sur(request.form.get("INT_HEURES"), "INT_HEURES")
+    if not date or not date_valide(date):
+        flash("La date de l'intervention est obligatoire, au format AAAA-MM-JJ.",
+              "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
-    cout = request.form.get("INT_COUT", "").strip().replace(",", ".")
-    heures = request.form.get("INT_HEURES", "").strip().replace(",", ".")
+    if message_cout or message_heures:
+        flash(message_cout or message_heures, "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     get_db().execute(
         """INSERT INTO INTERVENTION (BMO_ID, TYP_ID, INT_DATE, INT_LIBELLE,
            INT_DESCRIPTION, INT_COUT, INT_INTERVENANT, INT_HEURES, INT_AVENIR,
@@ -1112,9 +1440,9 @@ def intervention_ajouter(engin_id):
          request.form.get("TYP_ID", "").strip() or None, date,
          request.form.get("INT_LIBELLE", "").strip() or None,
          request.form.get("INT_DESCRIPTION", "").strip() or None,
-         float(cout) if cout else None,
+         cout,
          request.form.get("INT_INTERVENANT", "").strip() or None,
-         float(heures) if heures else None,
+         heures,
          1 if request.form.get("INT_AVENIR") else 0, now(), ldap_courant()))
     get_db().commit()
     flash("Intervention enregistrée.", "ok")
@@ -1134,8 +1462,16 @@ def intervention_modifier(int_id):
                                 engin_id=intervention["BMO_ID"]))
     if request.method == "POST":
         date = request.form.get("INT_DATE", "").strip()
-        cout = request.form.get("INT_COUT", "").strip().replace(",", ".")
-        heures = request.form.get("INT_HEURES", "").strip().replace(",", ".")
+        cout, message_cout = nombre_sur(request.form.get("INT_COUT"), "INT_COUT")
+        heures, message_heures = nombre_sur(request.form.get("INT_HEURES"),
+                                            "INT_HEURES")
+        if not date or not date_valide(date):
+            flash("La date de l'intervention est obligatoire, au format "
+                  "AAAA-MM-JJ.", "erreur")
+            return redirect(url_for("engin_detail", engin_id=intervention["BMO_ID"]))
+        if message_cout or message_heures:
+            flash(message_cout or message_heures, "erreur")
+            return redirect(url_for("engin_detail", engin_id=intervention["BMO_ID"]))
         db.execute(
             """UPDATE INTERVENTION SET TYP_ID = ?, INT_DATE = ?, INT_LIBELLE = ?,
                INT_DESCRIPTION = ?, INT_COUT = ?, INT_INTERVENANT = ?,
@@ -1143,9 +1479,9 @@ def intervention_modifier(int_id):
             (request.form.get("TYP_ID", "").strip() or None, date,
              request.form.get("INT_LIBELLE", "").strip() or None,
              request.form.get("INT_DESCRIPTION", "").strip() or None,
-             float(cout) if cout else None,
+             cout,
              request.form.get("INT_INTERVENANT", "").strip() or None,
-             float(heures) if heures else None,
+             heures,
              1 if request.form.get("INT_AVENIR") else 0, now(), int_id))
         db.commit()
         flash("Intervention mise à jour.", "ok")
@@ -1290,7 +1626,12 @@ def importer():
         try:
             stats, _ = importer_excel(temp)
         except Exception as e:
-            flash(f"Échec de l'import : {e}", "erreur")
+            # S10 : le détail technique est consigné dans journal.txt, jamais
+            # affiché à l'utilisateur.
+            journaliser(f"Échec de l'import Excel ({fichier.filename}) : {e!r}")
+            flash("Échec de l'import : le fichier n'a pas pu être lu. Vérifiez "
+                  "qu'il s'agit bien du fichier « Données BMO.xlsx » (version "
+                  "Excel récente) et réessayez.", "erreur")
             return redirect(url_for("importer"))
         finally:
             temp.unlink(missing_ok=True)

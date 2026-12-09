@@ -8,6 +8,9 @@ sur votre PC.
 La structure reprend celle de votre base Access **BMO.accdb** (tables et jointures)
 et ajoute le **suivi des interventions**.
 
+**Version actuelle : 2.0.0** — voir le [journal des versions](CHANGELOG.md) et
+le [rapport d'audit](AUDIT_SECURITE.md) (sécurité, robustesse, performance).
+
 ---
 
 ## 1. Installation (une seule fois, 5 minutes)
@@ -69,7 +72,7 @@ exemple) vers un autre emplacement ; c'est la sauvegarde complète.
 | Rechercher / filtrer le parc | Page **Engins** → barre de recherche et filtres |
 | Retrouver un engin par immatriculation | Page **Engins** → champ « Immat. / n° de série » (tolère les fautes de frappe et les espaces) |
 | Voir toutes les interventions | Page **Interventions** (avec filtres par type et dates) |
-| Localiser les engins sur une carte | Page d'**accueil** → carte en bas : engins des familles Tracteurs, Chenillards, Engins d'exploitation et Pelles, positionnés par code postal (le clic sur un marqueur ouvre la liste des engins du site, filtrée sur le code postal). L'affichage du fond de carte nécessite un accès Internet |
+| Localiser les engins sur une carte | Page d'**accueil** → carte en bas : engins des familles Tracteurs, Chenillards, Engins d'exploitation et Pelles, positionnés par code postal (le clic sur un marqueur ouvre la liste des engins du site, filtrée sur le code postal). Le fond de carte nécessite un accès Internet ; après une coupure ou un premier lancement, les marqueurs apparaissent progressivement (localisation en arrière-plan), sans bloquer la page |
 | Fermer l'application | Bouton **« Quitter »** en haut à droite (arrête le serveur local sur ce poste). Relancer le raccourci suffit aussi : toute instance encore ouverte est fermée automatiquement |
 | Gérer les listes (agences, unités, familles...) | Page **Référentiels** |
 | Exporter vers Excel | En haut de chaque page : « Export Engins (CSV) » ou « Interventions (CSV) » |
@@ -92,6 +95,11 @@ compare la session ouverte avec la colonne LDAP de la table USER) :
 
 La sous-famille proposée dans la fiche engin et la recherche dépend de la
 famille choisie, et le navigateur s'ouvre automatiquement au lancement.
+
+**Variables d'environnement (optionnelles)** : voir
+[.env.example](.env.example) — `BMO_SECRET_KEY` (clé de session, sinon générée
+automatiquement par poste) et `BMO_PERMETTRE_SURCHARGE` (tests uniquement,
+à ne pas définir en production).
 
 **Circuit de validation** : les champs « Validation » et « Observation de
 validation » d'une fiche engin ne sont modifiables que par un administrateur.
