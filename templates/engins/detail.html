@@ -84,9 +84,10 @@
         <tr><th>État du matériel</th><td>{{ engin['ETA_LIBELLE'] or '—' }}</td></tr>
         <tr><th>Statut de validation</th><td>{{ engin['VAL_LIBELLE'] or '—' }}{% if engin['BMO_OBSVAL'] %} — {{ engin['BMO_OBSVAL'] }}{% endif %}</td></tr>
         <tr><th>Barème</th><td>{{ engin['BAR_LIBELLE'] or '—' }}</td></tr>
-        <tr><th>Valeur d'achat</th><td>{% if engin['BMO_VALHA'] is not none %}{{ '%.2f'|format(engin['BMO_VALHA']) }} €{% else %}—{% endif %}</td></tr>
-        <tr><th>H/km compteur</th><td>{{ engin['BMO_HEURES'] if engin['BMO_HEURES'] is not none else '—' }}{% if engin['BMO_DATEHC'] %} (le {{ engin['BMO_DATEHC']|frdate }}){% endif %}</td></tr>
-        <tr><th>Fin de vie / remplacement</th><td>{{ engin['BMO_FIN'] or '—' }} / {{ engin['BMO_REMP'] if engin['BMO_REMP'] is not none else '—' }}</td></tr>
+        <tr><th>Valeur d'achat</th><td>{% if engin['BMO_VALHA'] is not none %}{{ engin['BMO_VALHA']|montant }}{% else %}—{% endif %}</td></tr>
+        <tr><th>Date d'achat</th><td>{{ engin['BMO_DATEHA']|frdate if engin['BMO_DATEHA'] else '—' }}</td></tr>
+        <tr><th>H/km compteur</th><td>{% if dernier_hco %}{{ dernier_hco['HCO_VALEUR_HC']|heures }}{% if dernier_hco['HCO_DATE_HC'] %} (le {{ dernier_hco['HCO_DATE_HC']|frdate }}){% endif %}{% elif engin['BMO_HEURES'] is not none %}{{ engin['BMO_HEURES']|heures }}{% if engin['BMO_DATEHC'] %} (le {{ engin['BMO_DATEHC']|frdate }}){% endif %}{% else %}—{% endif %}</td></tr>
+        <tr><th>Année de remplacement prévue</th><td>{{ engin['BMO_REMP']|int if engin['BMO_REMP'] is not none else '—' }}</td></tr>
         <tr><th>Date de sortie du parc (vente ou mise au rebut)</th><td>{{ engin['BMO_SOR']|frdate if engin['BMO_SOR'] else '—' }}</td></tr>
         <tr><th>Immobilisation</th><td>{{ engin['BMO_IMMO'] or '—' }}</td></tr>
         <tr><th>Ordre interne</th><td>{{ engin['BMO_OI'] or '—' }}</td></tr>

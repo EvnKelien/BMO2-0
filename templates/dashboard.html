@@ -37,6 +37,43 @@
   </div>
 </div>
 
+<h2>Localisation des engins</h2>
+{% if carte_marqueurs %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<div id="carte-engins"></div>
+<div class="legende-carte">
+  {% for f in carte_familles %}
+  <span class="legende-item"><span class="pastille" style="background: {{ f['couleur'] }}">{{ f['icone'] }}</span> {{ f['libelle'] }}</span>
+  {% endfor %}
+  <span class="legende-note">Une pastille par code postal : le nombre en bas à droite indique les engins présents sur le site. Cliquez pour le détail.</span>
+</div>
+{% if carte_non_localises %}
+<p class="rien">{{ carte_non_localises }} engin{{ 's' if carte_non_localises > 1 }} de ces familles n{{ 'e' if carte_non_localises > 1 }} peut {{ 'être' if carte_non_localises > 1 else 'être' }} positionn{{ 'és' if carte_non_localises > 1 else 'é' }} (code postal absent ou inconnu).</p>
+{% endif %}
+<script>
+var marqueursCarte = {{ carte_marqueurs|tojson }};
+var carte = L.map('carte-engins').setView([46.6, 2.4], 5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(carte);
+marqueursCarte.forEach(function (m) {
+  var icone = L.divIcon({
+    className: '',
+    html: '<div class="marqueur-carte" style="background:' + m.couleur + '">' + m.icone +
+          '<span class="compteur-carte">' + m.total + '</span></div>',
+    iconSize: [40, 40], iconAnchor: [20, 38], popupAnchor: [0, -40]
+  });
+  L.marker([m.lat, m.lon], {icon: icone}).addTo(carte)
+    .bindPopup('<b>' + m.cp + '</b><br>' + m.detail +
+               '<br><a href="{{ url_for("engins") }}?q=' + m.cp + '">Voir dans la page Engins</a>');
+});
+</script>
+{% else %}
+<p class="rien">Aucun engin des familles Tracteurs, Chenillards, Engins d'exploitation ou Pelles n'est localisable pour le moment (le champ Localisation (CP) doit contenir le code postal de la commune de stationnement).</p>
+{% endif %}
+
 <div class="grille">
   <div>
     <h2>Dernières interventions</h2>

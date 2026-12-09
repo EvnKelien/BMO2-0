@@ -98,6 +98,12 @@ CREATE TABLE IF NOT EXISTS DROITS (
     VISIBILITE TEXT DEFAULT 'atx'
 );
 
+CREATE TABLE IF NOT EXISTS GEO_CACHE (
+    CP TEXT PRIMARY KEY,
+    LAT REAL,
+    LON REAL
+);
+
 CREATE TABLE IF NOT EXISTS BMO (
     ID INTEGER PRIMARY KEY AUTOINCREMENT,
     ID2 TEXT,
@@ -514,9 +520,21 @@ def sauvegarde_quotidienne():
         pass
 
 
+def migrer_fin_vers_remplacement(conn):
+    """Recopie une seule fois l'ancien champ 'Fin de vie' (BMO_FIN) dans
+    'Année de remplacement prévue' (BMO_REMP) pour les engins qui n'ont pas
+    encore d'année de remplacement. Idempotent : ne touche qu'aux lignes où
+    BMO_REMP est vide."""
+    conn.execute(
+        """UPDATE BMO SET BMO_REMP = CAST(BMO_FIN AS REAL)
+           WHERE (BMO_REMP IS NULL)
+             AND BMO_FIN IS NOT NULL AND TRIM(BMO_FIN) <> ''""")
+
+
 def init_db():
     conn = get_db()
     conn.executescript(SCHEMA)
+    migrer_fin_vers_remplacement(conn)
     for table, rows in SEEDS.items():
         count = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         if count == 0:

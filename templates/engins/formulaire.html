@@ -104,9 +104,7 @@
       <input type="date" name="BMO_DATEHC" class="{{ 'manquant' if 'BMO_DATEHC' in erreurs else '' }}" value="{{ engin['BMO_DATEHC'][:10] if engin and engin['BMO_DATEHC'] else '' }}"></label>
     <label>H/km compteur
       <input type="text" name="BMO_HEURES" class="{{ 'manquant' if 'BMO_HEURES' in erreurs else '' }}" value="{{ engin['BMO_HEURES'] if engin and engin['BMO_HEURES'] is not none else '' }}"></label>
-    <label>Fin de vie prévue (AAAA)
-      <input type="text" name="BMO_FIN" value="{{ engin['BMO_FIN'] if engin else '' }}"></label>
-    <label>Année de remplacement
+    <label>Année de remplacement prévue (AAAA)
       <input type="text" name="BMO_REMP" value="{{ engin['BMO_REMP'] if engin and engin['BMO_REMP'] is not none else '' }}"></label>
     <label>Date de sortie du parc
       <input type="date" name="BMO_SOR" value="{{ engin['BMO_SOR'][:10] if engin and engin['BMO_SOR'] else '' }}"></label>

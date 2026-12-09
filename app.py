@@ -6,11 +6,13 @@ Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
 import csv
 import getpass
 import io
+import json
 import os
 import sqlite3
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import datetime
@@ -139,6 +141,21 @@ def heures(value):
     except (TypeError, ValueError):
         return value
     return f"{n:,}".replace(",", " ") + " h"
+
+
+@app.template_filter("montant")
+def montant(value):
+    """Affiche un montant en euros avec separateur de milliers et 2 decimales
+    a la francaise (ex. 24500 -> "24 500,00 €")."""
+    if value is None or value == "":
+        return ""
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return value
+    entier, dec = f"{x:.2f}".split(".")
+    entier = f"{int(entier):,}".replace(",", " ")
+    return entier + "," + dec + " €"
 
 
 @app.template_filter("frdate")
@@ -566,7 +583,7 @@ def champs_formulaire_engin(form):
     noms = ["ID2", "FAM_ID", "SFA_ID", "BMO_MAR", "BMO_MOD", "BMO_IMMAT",
             "BMO_SERIE", "BMO_BLINDAGE", "UNI_ID", "BMO_SITE", "BMO_LOC",
             "BMO_IMMO", "BMO_OI", "BAR_ID", "STA_ID", "ETA_ID", "BMO_DATEHA",
-            "BMO_VALHA", "BMO_FIN", "BMO_REMP", "BMO_SOR", "BMO_HEURES",
+            "BMO_VALHA", "BMO_REMP", "BMO_SOR", "BMO_HEURES",
             "BMO_DATEHC", "BMO_OBS", "VAL_ID", "BMO_OBSVAL"]
     valeurs = {}
     for nom in noms:
@@ -590,6 +607,90 @@ def exporter_csv(entete, lignes):
         "\ufeff" + sortie.getvalue(), mimetype="text/csv",
         headers={"Content-Disposition": "attachment; filename="
                  + f"export_{datetime.now():%Y%m%d}.csv"})
+
+
+# ------------------------------------------------------- carte des engins (accueil)
+FAMILLES_CARTE = {
+    9: {"libelle": "Tracteurs", "couleur": "#2e7d32", "icone": "🚜"},
+    2: {"libelle": "Chenillards", "couleur": "#795548", "icone": "🛠️"},
+    4: {"libelle": "Engins d'exploitation", "couleur": "#ef6c00", "icone": "🌲"},
+    7: {"libelle": "Pelles", "couleur": "#1565c0", "icone": "🏗️"},
+}
+
+
+def geocoder_cp(db, cp):
+    """Renvoie (lat, lon) d'un code postal, via le cache en base puis l'API
+    publique geo.api.gouv.fr (officielle, gratuite, sans clé). Un code postal
+    introuvable est mis en cache comme non localise pour ne pas re-interroger
+    l'API a chaque affichage. Ne leve jamais d'exception."""
+    ligne = db.execute("SELECT LAT, LON FROM GEO_CACHE WHERE CP = ?",
+                       (cp,)).fetchone()
+    if ligne is not None:
+        return (ligne["LAT"], ligne["LON"])
+    lat = lon = None
+    try:
+        url = ("https://geo.api.gouv.fr/communes?codePostal="
+               + urllib.parse.quote(cp) + "&fields=centre&format=json")
+        with urllib.request.urlopen(url, timeout=5) as reponse:
+            communes = json.loads(reponse.read().decode("utf-8"))
+        if communes and communes[0].get("centre", {}).get("coordinates"):
+            lon, lat = communes[0]["centre"]["coordinates"]
+    except Exception:
+        pass
+    try:
+        db.execute("INSERT INTO GEO_CACHE (CP, LAT, LON) VALUES (?, ?, ?)",
+                   (cp, lat, lon))
+        db.commit()
+    except sqlite3.Error:
+        pass
+    return (lat, lon)
+
+
+def donnees_carte(db, atx):
+    """Regroupe les engins des familles de la carte par code postal de
+    stationnement (BMO_LOC) et prepare les marqueurs pour la page d'accueil.
+    Un seul marqueur par code postal : icone de la famille la plus nombreuse
+    et compteur du nombre total d'engins du site."""
+    familles = ", ".join(str(f) for f in FAMILLES_CARTE)
+    sql = ("SELECT BMO.FAM_ID, BMO.BMO_LOC"
+           " FROM BMO LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"
+           " LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID"
+           " WHERE BMO.FAM_ID IN (" + familles + ")"
+           " AND (BMO.STA_ID IS NULL OR STATUT.STA_LIBELLE <> ?)"
+           + (" AND UNITE.ATX_ID = ?" if atx is not None else ""))
+    params = [STATUT_SORTIE] + ([atx] if atx is not None else [])
+    sites = {}
+    non_localises = 0
+    for engin in db.execute(sql, params).fetchall():
+        cp = str(engin["BMO_LOC"] or "").strip()
+        if not cp:
+            non_localises += 1
+            continue
+        site = sites.setdefault(cp, {f: 0 for f in FAMILLES_CARTE})
+        if engin["FAM_ID"] in FAMILLES_CARTE:
+            site[engin["FAM_ID"]] += 1
+    marqueurs = []
+    for cp, par_famille in sites.items():
+        if not any(par_famille.values()):
+            non_localises += 1
+            continue
+        lat, lon = geocoder_cp(db, cp)
+        if lat is None or lon is None:
+            non_localises += sum(par_famille.values())
+            continue
+        famille_dominante = max(par_famille, key=lambda f: par_famille[f])
+        total = sum(par_famille.values())
+        detail = ", ".join(
+            f"{n} {FAMILLES_CARTE[f]['libelle'].lower()}"
+            for f, n in sorted(par_famille.items(), key=lambda x: -x[1])
+            if n > 0)
+        marqueurs.append({
+            "lat": lat, "lon": lon, "cp": cp, "total": total,
+            "couleur": FAMILLES_CARTE[famille_dominante]["couleur"],
+            "icone": FAMILLES_CARTE[famille_dominante]["icone"],
+            "detail": detail,
+        })
+    return marqueurs, non_localises
 
 
 # ---------------------------------------------------------------- page d'accueil
@@ -656,10 +757,17 @@ def accueil():
         + "     (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))",
         ([atx] if atx is not None else [])
         + [VALIDATION_A_CORRIGER, STATUT_SORTIE]).fetchone()[0]
+    carte_marqueurs, carte_non_localises = donnees_carte(db, atx)
+    carte_familles = [
+        {"libelle": f["libelle"], "couleur": f["couleur"], "icone": f["icone"]}
+        for f in FAMILLES_CARTE.values()]
     return render_template("dashboard.html", total=total, par_statut=par_statut,
                            par_famille=par_famille, interventions=interventions,
                            releves=releves, cout_annee=cout_annee,
-                           a_corriger=a_corriger)
+                           a_corriger=a_corriger,
+                           carte_marqueurs=carte_marqueurs,
+                           carte_familles=carte_familles,
+                           carte_non_localises=carte_non_localises)
 
 
 # ---------------------------------------------------------------------- engins

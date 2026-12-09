@@ -1,8 +1,9 @@
 # 🚜 BMO 2.0
 
-Application locale de gestion d'un parc d'engins : inventaire, compteurs horaires
-et suivi des interventions. Interface web simple, utilisable depuis votre navigateur,
-données stockées dans un seul fichier (`bmo2.db`) sur votre PC.
+Application locale de gestion d'un parc d'engins : inventaire, compteurs horaires,
+suivi des interventions et **carte de localisation du parc**. Interface web simple,
+utilisable depuis votre navigateur, données stockées dans un seul fichier (`bmo2.db`)
+sur votre PC.
 
 La structure reprend celle de votre base Access **BMO.accdb** (tables et jointures)
 et ajoute le **suivi des interventions**.
@@ -68,6 +69,7 @@ exemple) vers un autre emplacement ; c'est la sauvegarde complète.
 | Rechercher / filtrer le parc | Page **Engins** → barre de recherche et filtres |
 | Retrouver un engin par immatriculation | Page **Engins** → champ « Immat. / n° de série » (tolère les fautes de frappe et les espaces) |
 | Voir toutes les interventions | Page **Interventions** (avec filtres par type et dates) |
+| Localiser les engins sur une carte | Page d'**accueil** → carte en bas : engins des familles Tracteurs, Chenillards, Engins d'exploitation et Pelles, positionnés par code postal (le clic sur un marqueur ouvre la liste des engins du site). L'affichage du fond de carte nécessite un accès Internet |
 | Gérer les listes (agences, unités, familles...) | Page **Référentiels** |
 | Exporter vers Excel | En haut de chaque page : « Export Engins (CSV) » ou « Interventions (CSV) » |
 

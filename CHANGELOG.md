@@ -176,3 +176,36 @@ Chaque version correspond à un ou plusieurs commits publiés sur ce dépôt.
   - script `Créer le raccourci.bat` : à exécuter une fois par poste, il place
     le raccourci « BMO 2.0 » sur le Bureau. L'ancien fichier .bat reste
     disponible en secours.
+
+## Version 1.11 — 09/12/2026 — Carte des engins sur l'accueil, fiche affinée
+
+- **Carte des engins sur la page d'accueil** (fond OpenStreetMap, open source) :
+  - affiche les engins des familles **Tracteurs, Chenillards, Engins
+    d'exploitation et Pelles** (hors statut « Sortie »), en respectant la
+    visibilité par ATX de chaque utilisateur ;
+  - position déduite du champ **Localisation (CP)** (code postal de la commune
+    de stationnement), géocodé via l'API publique gratuite `geo.api.gouv.fr`
+    avec **cache en base** (chaque code postal n'est géocodé qu'une fois) ;
+  - une icône (et une couleur) par famille ; **un seul marqueur par code
+    postal**, à l'icône de la famille la plus nombreuse, avec le nombre
+    d'engins du site en bas à droite ;
+  - clic sur un marqueur : répartition par famille + lien ouvrant la page
+    Engins filtrée sur le code postal ; légende sous la carte ; les engins non
+    localisables (code postal absent ou inconnu) sont comptés sous la carte.
+- **Compteur horaire de la fiche** : la ligne « H/km compteur » affiche
+  désormais le dernier relevé (table HCO) comme la carte compteur du haut de
+  fiche — les deux sont alignés.
+- **Valeur d'achat** : affichage avec séparateur de milliers et deux décimales
+  (ex. « 24 500,00 € »). La saisie et l'export gardent la valeur brute.
+- **Date d'achat** : nouvelle ligne sur la fiche engin (l'information existait
+  dans la base mais n'était jamais affichée).
+- **Fin de vie → Année de remplacement prévue** : un seul champ conservé.
+  Les valeurs « Fin de vie » existantes sont recopiées automatiquement dans
+  « Année de remplacement prévue » au démarrage (pour les engins qui n'ont pas
+  encore d'année de remplacement) ; le champ « Fin de vie » disparaît du
+  formulaire, de la fiche et des écrans. La colonne sera supprimée de la table
+  à la prochaine version.
+- **Icône du raccourci** : fichier `.ico` régénéré au format BMP pur
+  (compatibilité maximale) ; le script `Créer le raccourci.bat` rafraîchit
+  désormais le cache d'icônes de Windows après création et affiche un conseil
+  si l'icône n'apparaît pas immédiatement.
