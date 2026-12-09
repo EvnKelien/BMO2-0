@@ -235,3 +235,18 @@ Chaque version correspond à un ou plusieurs commits publiés sur ce dépôt.
   d'exploitation et Pelles ⚙️ (différenciés par leur couleur : brun, orange,
   bleu).
 
+## Version 1.13 — 09/12/2026 — Nouvelle icône et icône copiée en local
+
+- **Nouvelle icône de l'application** : tracteur cartoon bleu (cabine vitrée
+  au toit bleu, gyros orange, grandes roues grises à jantes orange, roue
+  avant verte) avec un arbre vert, sur fond bleu clair — d'après le visuel
+  fourni.
+- **Icône du raccourci copiée en local sur chaque poste** : Windows affiche
+  mal les icônes de raccourci pointant vers un partage réseau (icône blanche
+  persistante). Désormais :
+  - `Créer le raccourci.bat` copie l'icône dans un dossier local du poste
+    (`%LOCALAPPDATA%\BMO 2.0\`) et fait pointer le raccourci vers cette
+    copie ;
+  - l'application recopie l'icône à chaque lancement si elle a été mise à
+    jour.
+  L'icône du Bureau s'affiche donc de façon fiable.

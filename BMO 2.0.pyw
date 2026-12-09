@@ -4,6 +4,7 @@ Double-cliquez sur ce fichier pour lancer l'application sans fenêtre noire.
 Le navigateur s'ouvre tout seul. Les messages de diagnostic sont écrits
 dans journal.txt, à côté de la base de données.
 """
+import os
 import subprocess
 import sys
 import threading
@@ -42,7 +43,27 @@ except ImportError:
 from database import DB_PATH, init_db, sauvegarde_quotidienne, get_db
 from app import app, arreter_instance_precedente, ouvrir_navigateur_quand_pret
 
+
+def copier_icone_locale():
+    """Copie l'icone dans un dossier local du poste : Windows affiche
+    mal les icones de raccourci pointant vers un partage reseau, la copie
+    locale corrige definitivement l'icone blanche du Bureau."""
+    import shutil
+    try:
+        source = DOSSIER / "icone BMO.ico"
+        if not source.exists():
+            return
+        cible = Path(os.environ.get("LOCALAPPDATA", DOSSIER)) / "BMO 2.0"
+        cible.mkdir(parents=True, exist_ok=True)
+        destination = cible / "icone BMO.ico"
+        if not destination.exists() or destination.stat().st_mtime < source.stat().st_mtime:
+            shutil.copy2(source, destination)
+    except OSError:
+        pass
+
+
 try:
+    copier_icone_locale()
     init_db()
     sauvegarde_quotidienne()
     conn = get_db()
