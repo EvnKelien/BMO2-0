@@ -2,3 +2,4 @@ __pycache__/
 .venv/
 bmo2.db
 *.db.avant-import
+sauvegardes/

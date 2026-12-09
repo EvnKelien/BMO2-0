@@ -11,6 +11,10 @@
     <input type="text" id="q" name="q" value="{{ filtres.q }}" placeholder="Ex. : John Deere, 845, AB-123-CD...">
   </div>
   <div class="champ">
+    <label for="imm">Immat. / n° de série</label>
+    <input type="text" id="imm" name="imm" value="{{ filtres.imm }}" placeholder="Fautes tolérées">
+  </div>
+  <div class="champ">
     <label for="fam">Famille</label>
     <select id="fam" name="fam">
       <option value="">Toutes</option>
@@ -55,10 +59,22 @@
       {% endfor %}
     </select>
   </div>
+  <div class="champ">
+    <label for="val">Validation</label>
+    <select id="val" name="val">
+      <option value="">Toutes</option>
+      {% for v in validations() %}
+      <option value="{{ v['VAL_ID'] }}" {% if filtres.val == v['VAL_ID']|string %}selected{% endif %}>{{ v['VAL_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <button class="bouton" type="submit">Filtrer</button>
   <a class="bouton secondaire" href="{{ url_for('engins') }}">Réinitialiser</a>
 </form>
 
+{% if aucune_immat %}
+<p class="rien">Aucun engin ne correspond à « {{ filtres.imm }} ». Vérifiez la saisie (l'immatriculation et le n° de série sont cherchés, avec une tolérance aux fautes).</p>
+{% endif %}
 {% if engins %}
 <table>
   <thead>
@@ -83,7 +99,7 @@
         {% else %}<span class="badge gris">{{ lib }}</span>{% endif %}
       </td>
       <td>{{ e['ETA_LIBELLE'] or '—' }}</td>
-      <td>{% if e['BMO_VALHA'] is not none %}{{ e['BMO_VALHA'] }} h<br><small>le {{ e['BMO_DATEHC']|frdate }}</small>{% else %}—{% endif %}</td>
+      <td>{% if e['BMO_VALHA'] is not none %}{{ e['BMO_VALHA']|heures }}<br><small>le {{ e['BMO_DATEHC']|frdate }}</small>{% else %}—{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

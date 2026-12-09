@@ -48,6 +48,8 @@ a { color: var(--bleu); }
 .carte .valeur { font-size: 28px; font-weight: 700; color: var(--vert); }
 .carte .libelle { color: var(--gris); font-size: 13px; }
 .carte.totale .valeur { color: var(--texte); }
+.carte.alerte { border: 2px solid var(--orange); background: #fff8e1; }
+.carte.alerte .valeur { color: var(--orange); }
 .obligatoire { color: #c0392b; font-weight: 700; margin-left: 2px; }
 .formulaire input.manquant, .formulaire select.manquant, .formulaire textarea.manquant { border: 2px solid #c0392b; background: #fdf3f2; }
 

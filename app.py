@@ -21,7 +21,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
                    request, url_for)
 
 from database import DB_PATH, get_db as ouvrir_connexion
-from database import init_db
+from database import init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
 app = Flask(__name__)
@@ -30,6 +30,13 @@ app.secret_key = "bmo2-local-secret-changez-moi"
 UTILISATEUR = "local"
 
 ADMIN_INITIAUX = {"tc33703", "lb22918"}
+
+STATUT_SORTIE = "Sortie"
+VALIDATION_A_VALIDER = 1
+VALIDATION_A_CORRIGER = 2
+VALIDATION_VALIDE = 3
+CHAMPS_EXPLOITATION = {"STA_ID", "ETA_ID", "BMO_VALHA", "BMO_DATEHC",
+                       "BMO_SITE", "UNI_ID"}
 
 
 def identifiant_session():
@@ -87,6 +94,7 @@ def exiger_admin():
 def controler_acces():
     if request.blueprint == "static" or request.endpoint is None:
         return
+    sauvegarde_quotidienne()
     if utilisateur_courant() is None:
         return render_template("acces_refuse.html",
                                login=identifiant_session()), 403
@@ -118,6 +126,19 @@ def erreur_base(exception):
               "utilisateur. Réessayez dans quelques instants.", "erreur")
         return redirect(request.referrer or url_for("accueil"))
     raise exception
+
+
+@app.template_filter("heures")
+def heures(value):
+    """Affiche un nombre d'heures en entier arrondi au plus proche,
+    avec un espace comme separateur de milliers (ex. 1260.5 -> "1 261 h")."""
+    if value is None or value == "":
+        return ""
+    try:
+        n = int(float(value) + 0.5)
+    except (TypeError, ValueError):
+        return value
+    return f"{n:,}".replace(",", " ") + " h"
 
 
 @app.template_filter("frdate")
@@ -316,6 +337,55 @@ def maj_referentiel(slug, ligne_id):
     return redirect(url_for("referentiel", slug=slug))
 
 
+def normaliser_identifiant(texte):
+    """Met en majuscules et retire espaces, tirets et points
+    pour comparer immatriculations et numeros de serie."""
+    if not texte:
+        return ""
+    return "".join(c for c in str(texte).upper() if c.isalnum())
+
+
+def distance_levenshtein(a, b):
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    precedente = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        courante = [i]
+        for j, cb in enumerate(b, 1):
+            courante.append(min(precedente[j] + 1, courante[j - 1] + 1,
+                                precedente[j - 1] + (ca != cb)))
+        precedente = courante
+    return precedente[-1]
+
+
+def classer_par_identifiant(engins, saisie):
+    """Trie les engins par proximite de l'immatriculation ou du numero de
+    serie avec la saisie (fautes de frappe et espaces tolerees).
+    Retourne (engins_tries, aucune_correspondance)."""
+    cible = normaliser_identifiant(saisie)
+    if not cible:
+        return engins, False
+    tolerance = 2 if len(cible) >= 6 else 1
+    notees = []
+    for e in engins:
+        identifiants = [normaliser_identifiant(e["BMO_IMMAT"]),
+                        normaliser_identifiant(e["BMO_SERIE"])]
+        identifiants = [i for i in identifiants if i]
+        if not identifiants:
+            continue
+        d = min(distance_levenshtein(cible, i) for i in identifiants)
+        if any(cible in i or i in cible for i in identifiants):
+            d = 0
+        if d <= tolerance:
+            notees.append((d, e["ID"], e))
+    notees.sort(key=lambda t: (t[0], t[1]))
+    return [e for _, _, e in notees], not notees
+
+
 def requete_engins(filtres, atx=None):
     sql = """SELECT BMO.*, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE,
                     UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE, STATUT.STA_LIBELLE,
@@ -496,8 +566,13 @@ def exporter_csv(entete, lignes):
 def accueil():
     db = get_db()
     atx = filtre_atx()
-    condition = " WHERE UNITE.ATX_ID = ?" if atx is not None else ""
-    params = [atx] if atx is not None else []
+    # Les engins au statut "Sortie" ne comptent plus dans la vue d'ensemble :
+    # l'accueil ne presente que les engins en parc.
+    condition = (" WHERE 1=1"
+                 " AND (BMO.STA_ID IS NULL OR BMO.STA_ID NOT IN"
+                 "      (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))"
+                 + (" AND UNITE.ATX_ID = ?" if atx is not None else ""))
+    params = ([STATUT_SORTIE] + ([atx] if atx is not None else []))
     par_statut = db.execute(
         """SELECT STATUT.STA_ID AS ID, STATUT.STA_LIBELLE, COUNT(*) AS n
            FROM BMO LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID
@@ -538,21 +613,31 @@ def accueil():
         """SELECT SUM(INT_COUT) FROM INTERVENTION
            LEFT JOIN BMO ON BMO.ID = INTERVENTION.BMO_ID
            LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
-        + (condition + " AND strftime('%Y', INT_DATE) = ?" if atx is not None
-           else " WHERE strftime('%Y', INT_DATE) = ?"),
+        + condition + " AND strftime('%Y', INT_DATE) = ?",
         params + [datetime.now().strftime("%Y")]).fetchone()[0] or 0
+    condition_atx = " WHERE UNITE.ATX_ID = ?" if atx is not None else ""
+    a_corriger = db.execute(
+        "SELECT COUNT(*) FROM BMO "
+        "LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"
+        + condition_atx + " AND BMO.VAL_ID = ?",
+        ([atx] if atx is not None else []) + [VALIDATION_A_CORRIGER]).fetchone()[0]
     return render_template("dashboard.html", total=total, par_statut=par_statut,
                            par_famille=par_famille, interventions=interventions,
-                           releves=releves, cout_annee=cout_annee)
+                           releves=releves, cout_annee=cout_annee,
+                           a_corriger=a_corriger)
 
 
 # ---------------------------------------------------------------------- engins
 @app.route("/engins")
 def engins():
     filtres = {c: request.args.get(c, "").strip()
-               for c in ("q", "sta", "eta", "fam", "sfa", "uni", "val")}
+               for c in ("q", "imm", "sta", "eta", "fam", "sfa", "uni", "val")}
     liste = requete_engins(filtres, filtre_atx())
-    return render_template("engins/liste.html", engins=liste, filtres=filtres)
+    aucune_immat = False
+    if filtres.get("imm"):
+        liste, aucune_immat = classer_par_identifiant(liste, filtres["imm"])
+    return render_template("engins/liste.html", engins=liste, filtres=filtres,
+                           aucune_immat=aucune_immat)
 
 
 @app.route("/engins/nouveau", methods=["GET", "POST"])
@@ -572,6 +657,11 @@ def engin_nouveau():
             return render_template("engins/formulaire.html",
                                    engin=valeurs_affichage(v), erreurs=["SFA_ID"],
                                    titre="Nouvel engin"), 400
+        if not utilisateur_courant()["admin"]:
+            v["VAL_ID"] = VALIDATION_A_VALIDER
+            v["BMO_OBSVAL"] = None
+        elif not v.get("VAL_ID"):
+            v["VAL_ID"] = VALIDATION_A_VALIDER
         v["DTIN"] = now()
         v["LDAP_IN"] = ldap_courant()
         cols = ", ".join(v)
@@ -635,6 +725,15 @@ def engin_modifier(engin_id):
                                    engin=dict(valeurs_affichage(v), ID=engin_id),
                                    erreurs=["SFA_ID"],
                                    titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}"), 400
+        if not utilisateur_courant()["admin"]:
+            v["VAL_ID"] = engin["VAL_ID"]
+            v["BMO_OBSVAL"] = engin["BMO_OBSVAL"]
+            touche_fond = any(champ not in CHAMPS_EXPLOITATION and v[champ] != engin[champ]
+                              for champ in v if champ in engin.keys())
+            if touche_fond and engin["VAL_ID"] == VALIDATION_VALIDE:
+                v["VAL_ID"] = VALIDATION_A_VALIDER
+        elif not v.get("VAL_ID"):
+            v["VAL_ID"] = engin["VAL_ID"]
         v["DTUP"] = now()
         v["LDAP_UP"] = ldap_courant()
         set_parts = ", ".join(f"{c} = ?" for c in v)
@@ -646,6 +745,22 @@ def engin_modifier(engin_id):
         return redirect(url_for("engin_detail", engin_id=engin_id))
     return render_template("engins/formulaire.html", engin=engin, erreurs=[],
                            titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}")
+
+
+@app.route("/engins/<int:engin_id>/validation-confirmer", methods=["POST"])
+def engin_validation_confirmee(engin_id):
+    engin = ligne_engin(engin_id)
+    if engin is None:
+        abort(404)
+    if engin["VAL_ID"] != VALIDATION_A_CORRIGER:
+        flash("Cet engin n'est pas au statut « A corriger ».", "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
+    get_db().execute(
+        "UPDATE BMO SET VAL_ID = ?, DTUP = ?, LDAP_UP = ? WHERE ID = ?",
+        (VALIDATION_A_VALIDER, now(), ldap_courant(), engin_id))
+    get_db().commit()
+    flash("Fiche marquée comme corrigée : elle repasse en « A valider ».", "ok")
+    return redirect(url_for("engin_detail", engin_id=engin_id))
 
 
 @app.route("/engins/<int:engin_id>/supprimer", methods=["POST"])
@@ -969,6 +1084,7 @@ def ouvrir_navigateur_quand_pret():
 
 if __name__ == "__main__":
     init_db()
+    sauvegarde_quotidienne()
     threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
     conn = ouvrir_connexion()
     nb_engins = conn.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]

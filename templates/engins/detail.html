@@ -26,7 +26,7 @@
     <div class="libelle">Statut actuel</div>
   </div>
   <div class="carte">
-    <div class="valeur">{% if engin['BMO_VALHA'] is not none %}{{ engin['BMO_VALHA'] }} h{% else %}—{% endif %}</div>
+    <div class="valeur">{% if engin['BMO_VALHA'] is not none %}{{ engin['BMO_VALHA']|heures }}{% else %}—{% endif %}</div>
     <div class="libelle">Compteur horaire{% if engin['BMO_DATEHC'] %} ({{ engin['BMO_DATEHC']|frdate }}){% endif %}</div>
   </div>
   <div class="carte">
@@ -38,6 +38,18 @@
     <div class="libelle">Coût total des interventions</div>
   </div>
 </div>
+
+{% if engin['VAL_ID'] == 2 %}
+<div class="bandeau-alerte">
+  <strong>Cette fiche est « A corriger ».</strong>
+  {% if engin['BMO_OBSVAL'] %}Remarques de l'admin : {{ engin['BMO_OBSVAL'] }}{% endif %}<br>
+  Une fois les modifications faites, confirmez ci-dessous : la fiche repassera en « A valider ».
+  <form method="post" action="{{ url_for('engin_validation_confirmee', engin_id=engin['ID']) }}"
+        onsubmit="return confirm('Avez-vous modifié les données de la fiche suite aux remarques de validation ?');">
+    <button class="bouton" type="submit">J'ai modifié la fiche suite aux remarques</button>
+  </form>
+</div>
+{% endif %}
 
 <div class="grille">
   <div>
@@ -158,7 +170,7 @@
         {% for r in hco %}
         <tr>
           <td>{{ r['HCO_DATE_HC']|frdate }}</td>
-          <td>{{ r['HCO_VALEUR_HC'] }}</td>
+          <td>{{ r['HCO_VALEUR_HC']|heures }}</td>
           <td>{{ r['HCO_COMMENTAIRE'] or '' }}</td>
           <td class="actions">
             {% if courant and courant.admin %}

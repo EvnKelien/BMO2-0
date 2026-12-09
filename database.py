@@ -7,7 +7,11 @@ La base peut être posée sur un répertoire partagé : le journal « DELETE »
 est le seul mode sûr sur un lecteur réseau, et busy_timeout laisse les
 utilisateurs attendre leur tour en cas d'écriture simultanée.
 """
+import os
+import shutil
 import sqlite3
+import time
+from datetime import datetime
 from pathlib import Path
 
 DB_PATH = Path(__file__).parent / "bmo2.db"
@@ -475,6 +479,39 @@ def get_db():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+RETENTION_SAUVEGARDES_JOURS = 30
+_derniere_sauvegarde = None
+
+
+def sauvegarde_quotidienne():
+    """Copie la base dans sauvegardes/ a la premiere ouverture de chaque jour,
+    et supprime les sauvegardes de plus de 30 jours. Ne leve jamais d'erreur :
+    une sauvegarde impossible ne doit pas empecher d'utiliser l'application."""
+    global _derniere_sauvegarde
+    jour = datetime.now().strftime("%Y-%m-%d")
+    if _derniere_sauvegarde == jour:
+        return
+    _derniere_sauvegarde = jour
+    try:
+        chemin = Path(DB_PATH)
+        if not chemin.exists():
+            return
+        dossier = chemin.parent / "sauvegardes"
+        dossier.mkdir(exist_ok=True)
+        cible = dossier / f"bmo2_{jour}.db"
+        if not cible.exists():
+            temp = dossier / (cible.name + ".tmp")
+            shutil.copy2(chemin, temp)
+            os.replace(temp, cible)
+            os.utime(cible)
+        limite = time.time() - RETENTION_SAUVEGARDES_JOURS * 86400
+        for ancienne in dossier.glob("bmo2_*.db"):
+            if ancienne.stat().st_mtime < limite:
+                ancienne.unlink()
+    except OSError:
+        pass
 
 
 def init_db():

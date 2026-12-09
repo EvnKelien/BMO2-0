@@ -80,6 +80,7 @@
         {% endfor %}
       </select>
     </label>
+    {% if courant and courant.admin %}
     <label>Validation
       <select name="VAL_ID">
         <option value="">—</option>
@@ -88,6 +89,13 @@
         {% endfor %}
       </select>
     </label>
+    {% elif engin %}
+    <label>Validation (modifiable par l'admin seulement)
+      <select disabled>
+        <option selected>{{ engin['VAL_LIBELLE'] or 'Non renseignée' }}</option>
+      </select>
+    </label>
+    {% endif %}
     <label>Compteur horaire (h)
       <input type="text" name="BMO_VALHA" value="{{ engin['BMO_VALHA'] if engin and engin['BMO_VALHA'] is not none else '' }}"></label>
     <label>Date d'achat
@@ -117,9 +125,16 @@
     <label>Observations
       <textarea name="BMO_OBS" rows="3" class="{{ 'manquant' if 'BMO_OBS' in erreurs else '' }}">{{ engin['BMO_OBS'] if engin else '' }}</textarea></label>
   </div>
+  {% if courant and courant.admin %}
   <div class="ligne pleine">
     <label>Observation de validation <textarea name="BMO_OBSVAL" rows="2">{{ engin['BMO_OBSVAL'] if engin else '' }}</textarea></label>
   </div>
+  {% elif engin and engin['BMO_OBSVAL'] %}
+  <div class="ligne pleine">
+    <label>Observation de validation (modifiable par l'admin seulement)
+      <textarea readonly rows="2">{{ engin['BMO_OBSVAL'] }}</textarea></label>
+  </div>
+  {% endif %}
 
   <div class="actions-bas">
     <button class="bouton" type="submit">Enregistrer</button>

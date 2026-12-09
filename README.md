@@ -60,6 +60,7 @@ exemple) vers un autre emplacement ; c'est la sauvegarde complète.
 | Enregistrer une intervention (révision, panne...) | Fiche de l'engin → « Ajouter une intervention » |
 | Changer le statut d'un engin (panne, maintenance...) | Fiche de l'engin → « Changer le statut » (l'historique est conservé automatiquement) |
 | Rechercher / filtrer le parc | Page **Engins** → barre de recherche et filtres |
+| Retrouver un engin par immatriculation | Page **Engins** → champ « Immat. / n° de série » (tolère les fautes de frappe et les espaces) |
 | Voir toutes les interventions | Page **Interventions** (avec filtres par type et dates) |
 | Gérer les listes (agences, unités, familles...) | Page **Référentiels** |
 | Exporter vers Excel | En haut de chaque page : « Export Engins (CSV) » ou « Interventions (CSV) » |
@@ -83,7 +84,21 @@ compare la session ouverte avec la colonne LDAP de la table USER) :
 La sous-famille proposée dans la fiche engin et la recherche dépend de la
 famille choisie, et le navigateur s'ouvre automatiquement au lancement.
 
+**Circuit de validation** : les champs « Validation » et « Observation de
+validation » d'une fiche engin ne sont modifiables que par un administrateur.
+Les engins « A corriger » sont signalés par une carte sur l'accueil ; après
+correction, l'utilisateur confirme sur la fiche et elle repasse « A valider ».
+Une fiche « Validé » modifiée par un utilisateur repasse « A valider », sauf si
+la modification ne porte que sur le statut, l'état, le compteur horaire, le
+site ou l'unité (affectation).
+
 ## 5. Sauvegarde
+
+L'application fait **une sauvegarde automatique chaque jour** : à la première
+ouverture de la journée, une copie de la base est placée dans le dossier
+`sauvegardes/` (fichier `bmo2_AAAA-MM-JJ.db`) et les copies de plus de 30 jours
+sont supprimées. Pour restaurer une donnée perdue, un administrateur recopie la
+sauvegarde du jour voulu à la place de `bmo2.db` (application fermée).
 
 Toutes vos données sont dans le fichier **`bmo2.db`**, à côté de l'application.
 Copiez-le de temps en temps sur une clé USB ou un emplacement réseau :

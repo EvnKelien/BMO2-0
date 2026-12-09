@@ -103,3 +103,36 @@ Chaque version correspond à un ou plusieurs commits publiés sur ce dépôt.
   engin et recherche), avec vérification côté serveur.
 - Le navigateur s'ouvre automatiquement au lancement, directement par le
   programme (sans PowerShell).
+
+## Version 1.9 — 09/12/2026 — Confort de saisie, circuit de validation et sauvegardes
+
+- **Heures des compteurs** : affichage arrondi au plus proche, en entiers, avec
+  séparateur de milliers (ex. « 1 260 h ») sur l'accueil, la liste et la fiche
+  engin. Les données et les exports gardent la valeur exacte.
+- **Recherche « Immat. / n° de série »** dans la page Engins : tolère les
+  erreurs de saisie (espaces, tirets, majuscules, 1 à 2 caractères erronés) et
+  classe les résultats du plus proche au moins proche. Aucune correspondance :
+  un message invite à vérifier la saisie.
+- **Sauvegardes automatiques** : à la première ouverture de chaque journée,
+  l'application copie la base dans `sauvegardes/bmo2_AAAA-MM-JJ.db` et conserve
+  30 jours d'historique. Fonctionne aussi si l'application reste ouverte
+  plusieurs jours.
+- **Accueil recentré sur les engins en parc** : le statut « Sortie » n'apparaît
+  plus dans la vue d'ensemble ; le total et les familles excluent aussi les
+  engins sortis. Ils restent consultables via le filtre statut de la page Engins
+  et présents dans les exports.
+- **Circuit de validation des fiches** :
+  - les champs « Validation » et « Observation de validation » ne sont
+    modifiables que par un administrateur (lecture seule pour les utilisateurs,
+    contrôle côté serveur) ;
+  - tout nouvel engin démarre « A valider » ;
+  - une carte d'alerte sur l'accueil signale les engins « A corriger » du
+    périmètre de l'utilisateur et ouvre la liste filtrée, avec les remarques de
+    l'admin visibles sur chaque fiche ;
+  - après correction, l'utilisateur confirme (« Avez-vous modifié les données
+    de la fiche suite aux remarques de validation ? ») et la fiche repasse
+    « A valider » ;
+  - une fiche « Validé » modifiée par un utilisateur repasse « A valider »,
+    sauf si la modification ne porte que sur statut, état, compteur horaire,
+    site ou unité (affectation) ;
+  - filtre « Validation » ajouté à la barre de filtres de la page Engins.

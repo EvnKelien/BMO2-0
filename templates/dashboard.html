@@ -15,6 +15,12 @@
 </div>
 
 <div class="cartes">
+  {% if a_corriger %}
+  <a class="carte lien alerte" href="{{ url_for('engins', val=2) }}">
+    <div class="valeur">{{ a_corriger }}</div>
+    <div class="libelle">Engin{{ 's' if a_corriger > 1 }} à corriger — ouvrez la fiche et suivez les remarques de validation</div>
+  </a>
+  {% endif %}
   <a class="carte totale lien" href="{{ url_for('engins') }}">
     <div class="valeur">{{ total }}</div>
     <div class="libelle">Engins au parc</div>
@@ -59,7 +65,7 @@
         <tr>
           <td>{{ r['HCO_DATE_HC']|frdate }}</td>
           <td><a href="{{ url_for('engin_detail', engin_id=r['BMO_ID']) }}">{{ r['BMO_MAR'] }} {{ r['BMO_MOD'] }}</a></td>
-          <td>{{ r['HCO_VALEUR_HC'] }} h</td>
+          <td>{{ r['HCO_VALEUR_HC']|heures }}</td>
         </tr>
         {% endfor %}
       </tbody>
