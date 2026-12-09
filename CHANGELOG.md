@@ -209,3 +209,29 @@ Chaque version correspond à un ou plusieurs commits publiés sur ce dépôt.
   (compatibilité maximale) ; le script `Créer le raccourci.bat` rafraîchit
   désormais le cache d'icônes de Windows après création et affiche un conseil
   si l'icône n'apparaît pas immédiatement.
+## Version 1.12 — 09/12/2026 — Fiabilité du lancement et de l'accès à la base
+
+- **L'application se relance toujours sur la bonne version** : au double-clic,
+  si une instance précédente tourne encore en arrière-plan (elle occupait le
+  port local et masquait les mises à jour), elle est arrêtée automatiquement
+  avant le démarrage de la nouvelle.
+- **Bouton « Quitter »** dans la barre de navigation : il arrête réellement
+  l'application sur le poste (le lanceur étant silencieux, il n'y avait aucun
+  moyen visible de la fermer).
+- **Base occupée : plus de boucle de redirection** : quand la base est
+  momentanément verrouillée par un autre utilisateur, une page claire
+  « La base de données est momentanément occupée » s'affiche (avec la marche à
+  suivre), au lieu d'une redirection en boucle qui faisait tourner le
+  navigateur sans fin.
+- **Carte plus robuste** : si l'écriture du cache de géocodage est impossible
+  (base occupée), elle passe son tour silencieusement et l'affichage de la
+  carte n'échoue plus pour autant.
+- **Lien « Voir dans la page Engins » de la carte** : il ouvre désormais la
+  liste filtrée sur le champ **Localisation (CP)** uniquement ; un filtre
+  « Localisation (CP) » a été ajouté à la barre de filtres de la page Engins
+  (la recherche générale balayait marque, immatriculation, série... et
+  renvoyait des résultats hors sujet).
+- **Pictogrammes de la carte** : Tracteurs 🚜 ; Chenillards, Engins
+  d'exploitation et Pelles ⚙️ (différenciés par leur couleur : brun, orange,
+  bleu).
+

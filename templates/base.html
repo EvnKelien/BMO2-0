@@ -26,7 +26,11 @@
     </div>
   </nav>
   {% if courant %}
-  <div class="session">{{ courant['nom'] }}{% if not courant['admin'] %} — {% if courant['tout'] %}toutes les données{% else %}{{ courant['atx_id'] or 'ATX non défini' }}{% endif %}{% else %} — administrateur{% endif %}</div>
+  <div class="session">{{ courant['nom'] }}{% if not courant['admin'] %} — {% if courant['tout'] %}toutes les données{% else %}{{ courant['atx_id'] or 'ATX non défini' }}{% endif %}{% else %} — administrateur{% endif %}
+    <form method="post" action="{{ url_for('quitter') }}" class="form-quitter">
+      <button type="submit" class="bouton mini" title="Arrête l'application sur ce poste (le serveur local est fermé)">Quitter</button>
+    </form>
+  </div>
   {% endif %}
 </header>
 <main>

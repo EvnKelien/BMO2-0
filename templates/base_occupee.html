@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titre %}Base occupée — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="bandeau-alerte">
+  <strong>La base de données est momentanément occupée.</strong><br>
+  Un autre utilisateur est en train d'enregistrer des données, ou un fichier
+  temporaire de la base reste verrouillé.<br>
+  Attendez quelques instants puis
+  <a href="{{ url_for('accueil') }}">réessayez en cliquant ici</a>
+  (ou appuyez sur F5).<br>
+  Si le message revient sans arrêt : fermez l'application sur tous les postes,
+  supprimez le fichier <code>bmo2.db-journal</code> à côté de <code>bmo2.db</code>
+  sur le partage (l'application étant fermée), puis relancez.
+</div>
+{% endblock %}

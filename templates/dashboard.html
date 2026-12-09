@@ -67,7 +67,7 @@ marqueursCarte.forEach(function (m) {
   });
   L.marker([m.lat, m.lon], {icon: icone}).addTo(carte)
     .bindPopup('<b>' + m.cp + '</b><br>' + m.detail +
-               '<br><a href="{{ url_for("engins") }}?q=' + m.cp + '">Voir dans la page Engins</a>');
+               '<br><a href="{{ url_for("engins") }}?loc=' + m.cp + '">Voir dans la page Engins</a>');
 });
 </script>
 {% else %}

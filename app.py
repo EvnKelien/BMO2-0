@@ -8,7 +8,10 @@ import getpass
 import io
 import json
 import os
+import socket
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -121,13 +124,48 @@ def now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def arreter_instance_precedente():
+    """Arrete proprement une instance BMO 2.0 qui tournerait encore sur le
+    port 5000 (par exemple une version precedente jamais fermee). Sans cela,
+    la nouvelle instance ne peut pas demarrer et le navigateur affiche
+    l'ancienne version. Ne fait rien si le port est libre."""
+    if sys.platform != "win32":
+        return
+    essai = socket.socket()
+    try:
+        essai.bind(("127.0.0.1", 5000))
+        essai.close()
+        return
+    except OSError:
+        pass
+    finally:
+        essai.close()
+    script = ("Get-NetTCPConnection -LocalPort 5000 -State Listen | "
+              "Select-Object -ExpandProperty OwningProcess -Unique | "
+              "ForEach-Object { $p = Get-Process -Id $_ -ErrorAction SilentlyContinue; "
+              "if ($p -and $p.ProcessName -like 'python*') { Stop-Process -Id $p.Id -Force } }")
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", script],
+                       creationflags=0x08000000, timeout=20)
+        time.sleep(1)
+    except Exception:
+        pass
+
+
 @app.errorhandler(sqlite3.OperationalError)
 def erreur_base(exception):
     if "locked" in str(exception):
-        flash("La base de données est momentanément occupée par un autre "
-              "utilisateur. Réessayez dans quelques instants.", "erreur")
-        return redirect(request.referrer or url_for("accueil"))
+        return render_template("base_occupee.html"), 503
     raise exception
+
+
+@app.route("/quitter", methods=["POST"])
+def quitter():
+    def arreter():
+        time.sleep(0.5)
+        os._exit(0)
+    threading.Thread(target=arreter, daemon=True).start()
+    return render_template("quitter.html")
 
 
 @app.template_filter("heures")
@@ -440,6 +478,11 @@ def requete_engins(filtres, atx=None):
         elif filtres.get(champ):
             sql += f" AND {colonne} = ?"
             params.append(filtres[champ])
+    if filtres.get("loc") == "0":
+        sql += " AND BMO.BMO_LOC IS NULL"
+    elif filtres.get("loc"):
+        sql += " AND TRIM(BMO.BMO_LOC) = ?"
+        params.append(filtres["loc"])
     if atx is not None:
         sql += " AND UNITE.ATX_ID = ?"
         params.append(atx)
@@ -612,9 +655,9 @@ def exporter_csv(entete, lignes):
 # ------------------------------------------------------- carte des engins (accueil)
 FAMILLES_CARTE = {
     9: {"libelle": "Tracteurs", "couleur": "#2e7d32", "icone": "🚜"},
-    2: {"libelle": "Chenillards", "couleur": "#795548", "icone": "🛠️"},
-    4: {"libelle": "Engins d'exploitation", "couleur": "#ef6c00", "icone": "🌲"},
-    7: {"libelle": "Pelles", "couleur": "#1565c0", "icone": "🏗️"},
+    2: {"libelle": "Chenillards", "couleur": "#795548", "icone": "⚙️"},
+    4: {"libelle": "Engins d'exploitation", "couleur": "#ef6c00", "icone": "⚙️"},
+    7: {"libelle": "Pelles", "couleur": "#1565c0", "icone": "⚙️"},
 }
 
 
@@ -623,8 +666,11 @@ def geocoder_cp(db, cp):
     publique geo.api.gouv.fr (officielle, gratuite, sans clé). Un code postal
     introuvable est mis en cache comme non localise pour ne pas re-interroger
     l'API a chaque affichage. Ne leve jamais d'exception."""
-    ligne = db.execute("SELECT LAT, LON FROM GEO_CACHE WHERE CP = ?",
-                       (cp,)).fetchone()
+    try:
+        ligne = db.execute("SELECT LAT, LON FROM GEO_CACHE WHERE CP = ?",
+                           (cp,)).fetchone()
+    except sqlite3.Error:
+        return (None, None)
     if ligne is not None:
         return (ligne["LAT"], ligne["LON"])
     lat = lon = None
@@ -774,7 +820,8 @@ def accueil():
 @app.route("/engins")
 def engins():
     filtres = {c: request.args.get(c, "").strip()
-               for c in ("q", "imm", "sta", "eta", "fam", "sfa", "uni", "val")}
+               for c in ("q", "imm", "sta", "eta", "fam", "sfa", "uni", "val",
+                         "loc")}
     liste = requete_engins(filtres, filtre_atx())
     aucune_immat = False
     if filtres.get("imm"):
@@ -1290,4 +1337,5 @@ if __name__ == "__main__":
     print("  Laissez cette fenêtre ouverte pendant l'utilisation ;")
     print("  fermez-la pour arrêter l'application.")
     print("")
+    arreter_instance_precedente()
     app.run(host="127.0.0.1", port=5000, threaded=True, debug=False)

@@ -40,7 +40,7 @@ except ImportError:
         raise
 
 from database import DB_PATH, init_db, sauvegarde_quotidienne, get_db
-from app import app, ouvrir_navigateur_quand_pret
+from app import app, arreter_instance_precedente, ouvrir_navigateur_quand_pret
 
 try:
     init_db()
@@ -54,6 +54,7 @@ try:
                 "Importez le fichier « Données BMO.xlsx » depuis la page Import.")
     else:
         journal(f"{nb_engins} engins dans le parc.")
+    arreter_instance_precedente()
     threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
     app.run(host="127.0.0.1", port=5000, threaded=True, debug=False)
 except Exception as e:

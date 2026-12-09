@@ -28,6 +28,10 @@ nav a.actif { color: #fff; box-shadow: inset 0 -3px 0 #fff; }
 .exports { margin-left: auto; font-size: 12.5px; display: flex; gap: 10px; align-items: center; color: #b9d4c4; }
 .exports a { color: #fff; padding: 4px 8px; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; }
 .session { font-size: 12.5px; color: #dcebe1; padding: 4px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 12px; }
+.session { display: inline-flex; align-items: center; gap: 8px; }
+.form-quitter { display: inline; margin: 0; }
+.form-quitter .bouton { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+.form-quitter .bouton:hover { background: rgba(255,255,255,.28); }
 main { max-width: 1200px; margin: 24px auto 60px; padding: 0 24px; }
 footer { text-align: center; color: var(--gris); font-size: 12px; padding: 18px; }
 

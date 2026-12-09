@@ -69,7 +69,8 @@ exemple) vers un autre emplacement ; c'est la sauvegarde complète.
 | Rechercher / filtrer le parc | Page **Engins** → barre de recherche et filtres |
 | Retrouver un engin par immatriculation | Page **Engins** → champ « Immat. / n° de série » (tolère les fautes de frappe et les espaces) |
 | Voir toutes les interventions | Page **Interventions** (avec filtres par type et dates) |
-| Localiser les engins sur une carte | Page d'**accueil** → carte en bas : engins des familles Tracteurs, Chenillards, Engins d'exploitation et Pelles, positionnés par code postal (le clic sur un marqueur ouvre la liste des engins du site). L'affichage du fond de carte nécessite un accès Internet |
+| Localiser les engins sur une carte | Page d'**accueil** → carte en bas : engins des familles Tracteurs, Chenillards, Engins d'exploitation et Pelles, positionnés par code postal (le clic sur un marqueur ouvre la liste des engins du site, filtrée sur le code postal). L'affichage du fond de carte nécessite un accès Internet |
+| Fermer l'application | Bouton **« Quitter »** en haut à droite (arrête le serveur local sur ce poste). Relancer le raccourci suffit aussi : toute instance encore ouverte est fermée automatiquement |
 | Gérer les listes (agences, unités, familles...) | Page **Référentiels** |
 | Exporter vers Excel | En haut de chaque page : « Export Engins (CSV) » ou « Interventions (CSV) » |
 
