@@ -11,6 +11,10 @@
     <input type="text" id="q" name="q" value="{{ filtres.q }}" placeholder="Ex. : John Deere, 845, AB-123-CD...">
   </div>
   <div class="champ">
+    <label for="id">ID BMO</label>
+    <input type="text" id="id" name="id" value="{{ filtres.id }}" placeholder="Ex. : 42 ou 000456">
+  </div>
+  <div class="champ">
     <label for="imm">Immat. / n° de série</label>
     <input type="text" id="imm" name="imm" value="{{ filtres.imm }}" placeholder="Fautes tolérées">
   </div>
@@ -83,14 +87,14 @@
 <table>
   <thead>
     <tr>
-      <th>Engin</th><th>Marque / Modèle</th><th>Immat.</th><th>Famille</th>
+      <th>ID BMO</th><th>Engin</th><th>Marque / Modèle</th><th>Immat.</th><th>Famille</th>
       <th>Unité de Production (UP) / Agence</th><th>Statut</th><th>État</th><th>Compteur</th>
     </tr>
   </thead>
   <tbody>
     {% for e in engins %}
     <tr>
-      <td><a href="{{ url_for('engin_detail', engin_id=e['ID']) }}"><strong>N° {{ e['ID'] }}</strong></a></td>
+      <td><a href="{{ url_for('engin_detail', engin_id=e['ID']) }}"><strong>{{ e['ID']|idbmo }}</strong></a></td>
       <td><a href="{{ url_for('engin_detail', engin_id=e['ID']) }}">{{ e['BMO_MAR'] or '—' }} {{ e['BMO_MOD'] or '' }}</a></td>
       <td>{{ e['BMO_IMMAT'] or '—' }}</td>
       <td>{{ e['FAM_LIBELLE'] or '—' }}{% if e['SFA_LIBELLE'] %}<br><small>{{ e['SFA_LIBELLE'] }}</small>{% endif %}</td>

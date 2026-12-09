@@ -345,3 +345,46 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
 - Comportement visible : au premier affichage de la carte après une mise à
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
+
+## Version 2.0.1 — 09/12/2026 — Conformité carte OSM, ID BMO visible, ID2 automatique, en-tête collant
+
+**Ajouté**
+- Logo de l'interface : l'emoji 🚜 de la barre du haut est remplacé par l'image
+  du fichier `icone BMO.ico` (nouvelle route `/icone-bmo.ico`, le fichier reste
+  à la racine du projet : une seule icône à maintenir).
+- Favicon de l'onglet du navigateur : même fichier `icone BMO.ico` (remarque
+  utilisateur validée avant implémentation).
+- ID BMO affiché sur 6 chiffres (ex. 42 → 000042) :
+  - badge « ID BMO » bien visible en tête de la fiche de l'engin ;
+  - première colonne « ID BMO » de la liste des engins ;
+  - message de confirmation après création d'un engin (« Engin ajouté au parc
+    (ID BMO 000456). ») ;
+  - export CSV : la colonne « N° » devient « ID BMO » au format 000000.
+- Recherche par ID BMO dans la page Engins : champ dédié, correspondance
+  **exacte uniquement** (« 42 » ou « 000042 » trouvent l'engin 42 ; toute autre
+  saisie ne renvoie rien, aucune tolérance de faute).
+- Barre du haut toujours visible : la barre (menus, exports, session, Quitter)
+  reste collée en haut de l'écran pendant le défilement des pages longues,
+  avec une légère ombre pour la distinguer du contenu.
+
+**Modifié**
+- ID2 (option A, remarque utilisateur) : ID2 est désormais **toujours** l'ID BMO
+  au format 000000, calculé automatiquement par l'application :
+  - le champ « Code (ID2) » disparaît du formulaire (plus de saisie manuelle) ;
+  - recalcul automatique à chaque création et modification d'engin ;
+  - migration à l'ouverture de l'application (et après chaque import Excel) :
+    ID2 est corrigé partout où il ne correspondait pas exactement à l'ID
+    (valeurs saisies à la main, absentes ou incohérentes).
+
+**Corrigé**
+- Conformité de la carte au [Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/)
+  d'OpenStreetMap (remarque utilisateur) :
+  - URL des tuiles ramenée à l'URL officielle exacte
+    `https://tile.openstreetmap.org/{z}/{x}/{y}.png` (les sous-domaines
+    a/b/c peuvent être supprimés sans préavis par OSM) ;
+  - en-tête `Referrer-Policy` ramené à `strict-origin-when-cross-origin`
+    (valeur par défaut des navigateurs) : l'ancienne valeur `same-origin`
+    bloquait l'envoi du Referer vers OSM, ce qui peut entraîner le blocage
+    des tuiles — cause probable de la carte qui s'affichait mal ;
+  - politique de sécurité interne (CSP) ajustée en conséquence : seule la
+    source officielle des tuiles est autorisée.

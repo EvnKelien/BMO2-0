@@ -571,11 +571,21 @@ def migrer_fin_vers_remplacement(conn):
              AND BMO_FIN IS NOT NULL AND TRIM(BMO_FIN) <> ''""")
 
 
+def migrer_id2(conn):
+    """Option A (v2.0.1) : ID2 est toujours l'ID BMO au format 000000.
+    Recalcule ID2 partout ou il ne correspond pas exactement a l'ID,
+    y compris les valeurs saisies a la main ou absentes. Idempotent."""
+    conn.execute(
+        """UPDATE BMO SET ID2 = printf('%06d', ID)
+           WHERE COALESCE(ID2, '') <> printf('%06d', ID)""")
+
+
 def init_db():
     conn = get_db()
     conn.executescript(SCHEMA)
     migrer_geo_cache(conn)
     migrer_fin_vers_remplacement(conn)
+    migrer_id2(conn)
     for index in INDEXES:
         conn.execute(index)
     for table, rows in SEEDS.items():

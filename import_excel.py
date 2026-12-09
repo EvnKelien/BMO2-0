@@ -126,6 +126,9 @@ def importer_excel(chemin, chemin_db=None):
                 f"{ {'ATX_ID': 'ATX', 'DT_ID': 'DT', 'UNI_ID': 'UNITE', 'FAM_ID': 'FAMILLE', 'SFA_ID': 'SOUS_FAMILLE'}[cible] })"
             ).rowcount
             orphelins += n
+        conn.execute(
+            """UPDATE BMO SET ID2 = printf('%06d', ID)
+               WHERE COALESCE(ID2, '') <> printf('%06d', ID)""")
         conn.commit()
         conn.close()
         if orphelins:

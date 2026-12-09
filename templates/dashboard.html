@@ -55,7 +55,7 @@
 <script>
 var marqueursCarte = {{ carte_marqueurs|tojson }};
 var carte = L.map('carte-engins').setView([46.6, 2.4], 5);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 18,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(carte);

@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titre %}BMO 2.0{% endblock %}</title>
+<link rel="icon" href="{{ url_for('icone_bmo') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script src="{{ url_for('static', filename='sous_familles.js') }}" defer></script>
 </head>
 <body>
 <header>
-  <a class="logo" href="{{ url_for('accueil') }}">🚜 BMO 2.0</a>
+  <a class="logo" href="{{ url_for('accueil') }}"><img class="logo-icone" src="{{ url_for('icone_bmo') }}" alt=""> BMO 2.0</a>
   <nav>
     <a href="{{ url_for('accueil') }}" {% if request.endpoint == 'accueil' %}class="actif"{% endif %}>Accueil</a>
     <a href="{{ url_for('engins') }}" {% if request.endpoint and request.endpoint.startswith('engin') %}class="actif"{% endif %}>Engins</a>

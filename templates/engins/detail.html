@@ -2,7 +2,8 @@
 {% block titre %}{{ engin['BMO_MAR'] }} {{ engin['BMO_MOD'] }} — BMO 2.0{% endblock %}
 {% block contenu %}
 <div class="entete-page">
-  <h1>{{ engin['BMO_MAR'] or 'Engin' }} {{ engin['BMO_MOD'] or '' }} <small style="color:var(--gris)">N° {{ engin['ID'] }}</small></h1>
+  <h1>{{ engin['BMO_MAR'] or 'Engin' }} {{ engin['BMO_MOD'] or '' }}
+    <span class="badge id-bmo" title="Identifiant unique de l'engin (ID BMO)">ID BMO {{ engin['ID']|idbmo }}</span></h1>
   <div>
     {% if not verrouillee %}
     <a class="bouton secondaire" href="{{ url_for('engin_modifier', engin_id=engin['ID']) }}">✎ Modifier la fiche</a>

@@ -2,7 +2,7 @@
 
 Structure issue de la base Access BMO.accdb, enrichie du suivi des interventions.
 Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
-Version : 2.0.0 (voir CHANGELOG.md)
+Version : 2.0.1 (voir CHANGELOG.md)
 """
 import csv
 import getpass
@@ -27,13 +27,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
-                   request, session, url_for)
+                   request, send_file, session, url_for)
 
 from database import DB_PATH, get_db as ouvrir_connexion
 from database import init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -167,12 +167,12 @@ def en_tetes_securite(reponse):
     """S7 : en-tetes de securite de base pour l'interface web locale."""
     reponse.headers["X-Content-Type-Options"] = "nosniff"
     reponse.headers["X-Frame-Options"] = "DENY"
-    reponse.headers["Referrer-Policy"] = "same-origin"
+    reponse.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     reponse.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
         "script-src 'self' 'unsafe-inline' https://unpkg.com; "
         "style-src 'self' 'unsafe-inline' https://unpkg.com; "
-        "img-src 'self' data: https://*.tile.openstreetmap.org; "
+        "img-src 'self' data: https://tile.openstreetmap.org; "
         "connect-src 'self'; font-src 'self'; frame-ancestors 'none'")
     return reponse
 
@@ -325,6 +325,29 @@ def frdate(value):
         return datetime.strptime(str(value)[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
     except ValueError:
         return value
+
+
+@app.template_filter("idbmo")
+def id_bmo(value):
+    """Affiche l'ID BMO sur 6 chiffres completes par des zeros
+    (ex. 42 -> "000042"), comme le champ ID2 de la base Access."""
+    if value is None or value == "":
+        return ""
+    try:
+        return f"{int(value):06d}"
+    except (TypeError, ValueError):
+        return value
+
+
+FICHIER_ICONE = Path(__file__).parent / "icone BMO.ico"
+
+
+@app.route("/icone-bmo.ico")
+def icone_bmo():
+    """Sert le fichier icone BMO.ico a la racine du projet : sert de logo
+    dans la barre du haut et de favicon de l'onglet (une seule image a
+    maintenir)."""
+    return send_file(FICHIER_ICONE, mimetype="image/x-icon")
 
 
 # ------------------------------------------------------------ saisies securisees
@@ -671,6 +694,15 @@ def requete_engins(filtres, atx=None, engin_id=None):
     elif filtres.get("loc"):
         sql += " AND TRIM(BMO.BMO_LOC) = ?"
         params.append(filtres["loc"])
+    if filtres.get("id"):
+        # v2.0.1 : recherche par ID BMO, correspondance EXACTE uniquement
+        # ("42" ou "000042" -> engin 42 ; toute autre saisie -> aucun resultat).
+        saisie = filtres["id"].strip()
+        if saisie.isdigit():
+            sql += " AND BMO.ID = ?"
+            params.append(int(saisie))
+        else:
+            sql += " AND 0"
     if engin_id is not None:
         sql += " AND BMO.ID = ?"
         params.append(engin_id)
@@ -820,7 +852,7 @@ def champs_formulaire_engin(form):
     verifie les dates (R5) et les bornes numeriques (R6).
     Renvoie (valeurs, erreurs) ; valeurs["ID"] contient la cle etrangere
     eventuellement fausse si une erreur a ete detectee."""
-    noms = ["ID2", "FAM_ID", "SFA_ID", "BMO_MAR", "BMO_MOD", "BMO_IMMAT",
+    noms = ["FAM_ID", "SFA_ID", "BMO_MAR", "BMO_MOD", "BMO_IMMAT",
             "BMO_SERIE", "BMO_BLINDAGE", "UNI_ID", "BMO_SITE", "BMO_LOC",
             "BMO_IMMO", "BMO_OI", "BAR_ID", "STA_ID", "ETA_ID", "BMO_DATEHA",
             "BMO_VALHA", "BMO_REMP", "BMO_SOR", "BMO_HEURES",
@@ -1121,8 +1153,8 @@ def carte_marqueurs_json():
 @app.route("/engins")
 def engins():
     filtres = {c: request.args.get(c, "").strip()
-               for c in ("q", "imm", "sta", "eta", "fam", "sfa", "uni", "val",
-                         "loc")}
+               for c in ("q", "id", "imm", "sta", "eta", "fam", "sfa", "uni",
+                         "val", "loc")}
     liste = requete_engins(filtres, filtre_atx())
     aucune_immat = False
     if filtres.get("imm"):
@@ -1161,11 +1193,15 @@ def engin_nouveau():
         v["DTIN"] = now()
         v["LDAP_IN"] = ldap_courant()
         cols = ", ".join(v)
-        get_db().execute(
+        curseur = get_db().execute(
             f"INSERT INTO BMO ({cols}) VALUES ({', '.join('?' * len(v))})",
             list(v.values()))
+        identifiant = curseur.lastrowid
+        # Option A (v2.0.1) : ID2 = ID BMO au format 000000, jamais saisi.
+        get_db().execute("UPDATE BMO SET ID2 = ? WHERE ID = ?",
+                         (f"{identifiant:06d}", identifiant))
         get_db().commit()
-        flash("Engin ajouté au parc.", "ok")
+        flash(f"Engin ajouté au parc (ID BMO {identifiant:06d}).", "ok")
         return redirect(url_for("engins"))
     return render_template("engins/formulaire.html", engin=None, erreurs=[],
                            titre="Nouvel engin")
@@ -1244,6 +1280,8 @@ def engin_modifier(engin_id):
             v["VAL_ID"] = engin["VAL_ID"]
         v["DTUP"] = now()
         v["LDAP_UP"] = ldap_courant()
+        # Option A (v2.0.1) : ID2 reste l'ID BMO au format 000000.
+        v["ID2"] = f"{engin_id:06d}"
         set_parts = ", ".join(f"{c} = ?" for c in v)
         get_db().execute(f"UPDATE BMO SET {set_parts} WHERE ID = ?",
                          list(v.values()) + [engin_id])
@@ -1548,13 +1586,13 @@ def referentiel(slug):
 @app.route("/export/<quoi>")
 def export(quoi):
     if quoi == "engins":
-        lignes = [[e["ID"], e["FAM_LIBELLE"], e["SFA_LIBELLE"], e["BMO_MAR"],
+        lignes = [[f"{e['ID']:06d}", e["FAM_LIBELLE"], e["SFA_LIBELLE"], e["BMO_MAR"],
                    e["BMO_MOD"], e["BMO_IMMAT"], e["BMO_SERIE"], e["UNI_LIBELLE"],
                    e["ATX_LIBELLE"], e["STA_LIBELLE"], e["ETA_LIBELLE"],
                    e["BMO_VALHA"], e["COMPTEUR_VAL"], e["COMPTEUR_DATE"],
                    e["VAL_LIBELLE"]]
                   for e in requete_engins({}, filtre_atx())]
-        entete = ["N°", "Famille", "Sous-famille", "Marque", "Modèle",
+        entete = ["ID BMO", "Famille", "Sous-famille", "Marque", "Modèle",
                   "Immatriculation", "N° série", "Unité de Production (UP)",
                   "Agence", "Statut", "État", "Valeur d'achat (€)",
                   "Compteur (dernier relevé)", "Date du relevé",
