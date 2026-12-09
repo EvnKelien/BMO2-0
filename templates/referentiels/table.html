@@ -5,8 +5,15 @@
   <a class="bouton secondaire" href="{{ url_for('referentiels') }}">← Tous les référentiels</a>
 </div>
 
+{% if ligne_modifiee %}
+<h2>Modifier un élément</h2>
+{% else %}
 <h2>Ajouter un élément</h2>
+{% endif %}
 <form class="formulaire" method="post">
+  {% if ligne_modifiee %}
+  <input type="hidden" name="id" value="{{ ligne_modifiee[ref.colonnes[0][0]] }}">
+  {% endif %}
   <div class="ligne">
     {% for nom, libelle, spec in ref.champs %}
       {% if spec.startswith('fk:') %}
@@ -14,18 +21,25 @@
         <select name="{{ nom }}">
           <option value="">—</option>
           {% for opt in fks[nom] %}
-          <option value="{{ opt['id'] }}">{{ opt['lib'] }}</option>
+          <option value="{{ opt['id'] }}" {% if ligne_modifiee and ligne_modifiee[nom] == opt['id'] %}selected{% endif %}>{{ opt['lib'] }}</option>
           {% endfor %}
         </select>
       </label>
       {% elif spec == 'nombre' %}
-      <label>{{ libelle }} <input type="number" step="any" name="{{ nom }}"></label>
+      <label>{{ libelle }} <input type="number" step="any" name="{{ nom }}" value="{{ ligne_modifiee[nom] if ligne_modifiee and ligne_modifiee[nom] is not none else '' }}"></label>
       {% else %}
-      <label>{{ libelle }} <input type="text" name="{{ nom }}"></label>
+      <label>{{ libelle }} <input type="text" name="{{ nom }}" value="{{ ligne_modifiee[nom] if ligne_modifiee and ligne_modifiee[nom] is not none else '' }}"></label>
       {% endif %}
     {% endfor %}
   </div>
+  {% if ligne_modifiee %}
+  <div class="actions-bas">
+    <button class="bouton" type="submit">Enregistrer</button>
+    <a class="bouton secondaire" href="{{ url_for('referentiel', slug=slug) }}">Annuler</a>
+  </div>
+  {% else %}
   <button class="bouton" type="submit">Ajouter</button>
+  {% endif %}
 </form>
 
 <h2>Éléments existants ({{ lignes|length }})</h2>
@@ -53,33 +67,4 @@
   </tbody>
 </table>
 {% else %}<p class="rien">Aucun élément pour le moment.</p>{% endif %}
-
-{% if ligne_modifiee %}
-<h2>Modifier un élément</h2>
-<form class="formulaire" method="post">
-  <input type="hidden" name="id" value="{{ ligne_modifiee[ref.colonnes[0][0]] }}">
-  <div class="ligne">
-    {% for nom, libelle, spec in ref.champs %}
-      {% if spec.startswith('fk:') %}
-      <label>{{ libelle }}
-        <select name="{{ nom }}">
-          <option value="">—</option>
-          {% for opt in fks[nom] %}
-          <option value="{{ opt['id'] }}" {% if ligne_modifiee[nom] == opt['id'] %}selected{% endif %}>{{ opt['lib'] }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      {% elif spec == 'nombre' %}
-      <label>{{ libelle }} <input type="number" step="any" name="{{ nom }}" value="{{ ligne_modifiee[nom] if ligne_modifiee[nom] is not none else '' }}"></label>
-      {% else %}
-      <label>{{ libelle }} <input type="text" name="{{ nom }}" value="{{ ligne_modifiee[nom] if ligne_modifiee[nom] is not none else '' }}"></label>
-      {% endif %}
-    {% endfor %}
-  </div>
-  <div class="actions-bas">
-    <button class="bouton" type="submit">Enregistrer</button>
-    <a class="bouton secondaire" href="{{ url_for('referentiel', slug=slug) }}">Annuler</a>
-  </div>
-</form>
-{% endif %}
 {% endblock %}

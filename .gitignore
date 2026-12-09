@@ -3,3 +3,4 @@ __pycache__/
 bmo2.db
 *.db.avant-import
 sauvegardes/
+journal.txt

@@ -19,6 +19,11 @@ et ajoute le **suivi des interventions**.
 3. Double-cliquez sur **`Lancer_BMO_2.0.bat`** :
    - au premier lancement, il prépare l'application tout seul (1 à 2 minutes) ;
    - votre navigateur s'ouvre sur l'application.
+4. **Encore mieux : l'icône « BMO 2.0 »** — double-cliquez une seule fois sur
+   **`Créer le raccourci.bat`** (dans le dossier) : un raccourci **BMO 2.0**
+   avec l'icône de l'engin est créé sur le Bureau. Ensuite, un clic sur cette
+   icône suffit, sans fenêtre noire. Le fichier `BMO 2.0.pyw` du dossier
+   fonctionne aussi par double-clic direct.
 
 > La deuxième fois, ça démarre en quelques secondes.
 
@@ -32,7 +37,8 @@ la base unique du partage, et les modifications sont visibles par tous.
 
 1. Installer Python une seule fois ([python.org/downloads](https://www.python.org/downloads/),
    en cochant « Add python.exe to PATH »).
-2. Double-cliquer sur `Lancer_BMO_2.0.bat` dans le dossier partagé.
+2. Double-cliquer sur `Lancer_BMO_2.0.bat` (ou sur l'icône **BMO 2.0** du
+   Bureau, ou sur `BMO 2.0.pyw`) dans le dossier partagé.
    Le premier lancement installe les composants dans le profil Windows de
    l'utilisateur (rien d'autre n'est écrit dans le partage que la base).
 

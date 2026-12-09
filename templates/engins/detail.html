@@ -4,7 +4,9 @@
 <div class="entete-page">
   <h1>{{ engin['BMO_MAR'] or 'Engin' }} {{ engin['BMO_MOD'] or '' }} <small style="color:var(--gris)">N° {{ engin['ID'] }}</small></h1>
   <div>
+    {% if not verrouillee %}
     <a class="bouton secondaire" href="{{ url_for('engin_modifier', engin_id=engin['ID']) }}">✎ Modifier la fiche</a>
+    {% endif %}
     {% if courant and courant.admin %}
     <form method="post" action="{{ url_for('engin_supprimer', engin_id=engin['ID']) }}"
           onsubmit="return confirm('Supprimer cet engin et tout son historique ?');">
@@ -26,8 +28,16 @@
     <div class="libelle">Statut actuel</div>
   </div>
   <div class="carte">
-    <div class="valeur">{% if engin['BMO_VALHA'] is not none %}{{ engin['BMO_VALHA']|heures }}{% else %}—{% endif %}</div>
-    <div class="libelle">Compteur horaire{% if engin['BMO_DATEHC'] %} ({{ engin['BMO_DATEHC']|frdate }}){% endif %}</div>
+    {% if dernier_hco %}
+    <div class="valeur">{{ dernier_hco['HCO_VALEUR_HC']|heures }}</div>
+    <div class="libelle">Compteur horaire (le {{ dernier_hco['HCO_DATE_HC']|frdate }})</div>
+    {% elif engin['BMO_HEURES'] is not none %}
+    <div class="valeur">{{ engin['BMO_HEURES']|heures }}</div>
+    <div class="libelle">Compteur horaire (le {{ engin['BMO_DATEHC']|frdate if engin['BMO_DATEHC'] else '—' }})</div>
+    {% else %}
+    <div class="valeur">—</div>
+    <div class="libelle">Compteur horaire</div>
+    {% endif %}
   </div>
   <div class="carte">
     <div class="valeur">{{ interventions|length }}</div>
@@ -39,7 +49,14 @@
   </div>
 </div>
 
-{% if engin['VAL_ID'] == 2 %}
+{% if verrouillee %}
+<div class="bandeau-alerte">
+  <strong>Engin sorti du parc : fiche modifiable par l'administrateur seulement.</strong>
+  La consultation reste possible (données, relevés, interventions, historique).
+</div>
+{% endif %}
+
+{% if engin['VAL_ID'] == 2 and not verrouillee %}
 <div class="bandeau-alerte">
   <strong>Cette fiche est « A corriger ».</strong>
   {% if engin['BMO_OBSVAL'] %}Remarques de l'admin : {{ engin['BMO_OBSVAL'] }}{% endif %}<br>
@@ -60,15 +77,17 @@
         <tr><th>Immatriculation</th><td>{{ engin['BMO_IMMAT'] or '—' }}</td></tr>
         <tr><th>N° de série</th><td>{{ engin['BMO_SERIE'] or '—' }}</td></tr>
         <tr><th>Blindage</th><td>{{ engin['BMO_BLINDAGE'] or '—' }}</td></tr>
-        <tr><th>Unité</th><td>{{ engin['UNI_LIBELLE'] or '—' }}</td></tr>
+        <tr><th>Unité de Production (UP)</th><td>{{ engin['UNI_LIBELLE'] or '—' }}</td></tr>
         <tr><th>Agence (ATX)</th><td>{{ engin['ATX_LIBELLE'] or '—' }}</td></tr>
         <tr><th>Site</th><td>{{ engin['BMO_SITE'] or '—' }}</td></tr>
-        <tr><th>Localisation</th><td>{{ engin['BMO_LOC'] or '—' }}</td></tr>
+        <tr><th>Localisation (CP)</th><td>{{ engin['BMO_LOC'] or '—' }}</td></tr>
         <tr><th>État du matériel</th><td>{{ engin['ETA_LIBELLE'] or '—' }}</td></tr>
-        <tr><th>Validation</th><td>{{ engin['VAL_LIBELLE'] or '—' }}{% if engin['BMO_OBSVAL'] %} — {{ engin['BMO_OBSVAL'] }}{% endif %}</td></tr>
+        <tr><th>Statut de validation</th><td>{{ engin['VAL_LIBELLE'] or '—' }}{% if engin['BMO_OBSVAL'] %} — {{ engin['BMO_OBSVAL'] }}{% endif %}</td></tr>
         <tr><th>Barème</th><td>{{ engin['BAR_LIBELLE'] or '—' }}</td></tr>
-        <tr><th>Heures / an</th><td>{{ engin['BMO_HEURES'] if engin['BMO_HEURES'] is not none else '—' }}</td></tr>
+        <tr><th>Valeur d'achat</th><td>{% if engin['BMO_VALHA'] is not none %}{{ '%.2f'|format(engin['BMO_VALHA']) }} €{% else %}—{% endif %}</td></tr>
+        <tr><th>H/km compteur</th><td>{{ engin['BMO_HEURES'] if engin['BMO_HEURES'] is not none else '—' }}{% if engin['BMO_DATEHC'] %} (le {{ engin['BMO_DATEHC']|frdate }}){% endif %}</td></tr>
         <tr><th>Fin de vie / remplacement</th><td>{{ engin['BMO_FIN'] or '—' }} / {{ engin['BMO_REMP'] if engin['BMO_REMP'] is not none else '—' }}</td></tr>
+        <tr><th>Date de sortie du parc (vente ou mise au rebut)</th><td>{{ engin['BMO_SOR']|frdate if engin['BMO_SOR'] else '—' }}</td></tr>
         <tr><th>Immobilisation</th><td>{{ engin['BMO_IMMO'] or '—' }}</td></tr>
         <tr><th>Ordre interne</th><td>{{ engin['BMO_OI'] or '—' }}</td></tr>
         <tr><th>Observations</th><td>{{ engin['BMO_OBS'] or '—' }}</td></tr>
@@ -77,6 +96,7 @@
       </tbody>
     </table>
 
+    {% if not verrouillee %}
     <h2>Changer le statut</h2>
     <form class="formulaire" method="post" action="{{ url_for('engin_statut', engin_id=engin['ID']) }}">
       <div class="ligne">
@@ -87,10 +107,15 @@
             {% endfor %}
           </select>
         </label>
+        <label>Date de sortie du parc
+          <input type="date" name="BMO_SOR" value="{{ engin['BMO_SOR'][:10] if engin['BMO_SOR'] else '' }}">
+        </label>
+        <label class="pleine">Date de vente ou de mise au rebut — obligatoire si le statut « Sortie » est choisi</label>
         <label class="pleine">Commentaire (optionnel) <input type="text" name="commentaire"></label>
       </div>
       <button class="bouton" type="submit">Mettre à jour le statut</button>
     </form>
+    {% endif %}
 
     <h2>Historique des statuts</h2>
     {% if histo %}
@@ -138,6 +163,7 @@
     </table>
     {% else %}<p class="rien">Aucune intervention enregistrée pour cet engin.</p>{% endif %}
 
+    {% if not verrouillee %}
     <h2>Ajouter une intervention</h2>
     <form class="formulaire" method="post" action="{{ url_for('intervention_ajouter', engin_id=engin['ID']) }}">
       <div class="ligne">
@@ -161,6 +187,7 @@
       </div>
       <button class="bouton" type="submit">Enregistrer l'intervention</button>
     </form>
+    {% endif %}
 
     <h2>Relevés de compteur horaire</h2>
     {% if hco %}
@@ -186,6 +213,7 @@
     </table>
     {% else %}<p class="rien">Aucun relevé enregistré.</p>{% endif %}
 
+    {% if not verrouillee %}
     <h2>Ajouter un relevé de compteur</h2>
     <form class="formulaire" method="post" action="{{ url_for('hco_ajouter', engin_id=engin['ID']) }}">
       <div class="ligne">
@@ -195,6 +223,7 @@
       </div>
       <button class="bouton" type="submit">Enregistrer le relevé</button>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

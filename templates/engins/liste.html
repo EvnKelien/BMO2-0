@@ -33,7 +33,7 @@
     </select>
   </div>
   <div class="champ">
-    <label for="uni">Unité</label>
+    <label for="uni">Unité de Production (UP)</label>
     <select id="uni" name="uni">
       <option value="">Toutes</option>
       {% for u in unites() %}
@@ -60,7 +60,7 @@
     </select>
   </div>
   <div class="champ">
-    <label for="val">Validation</label>
+    <label for="val">Statut de validation</label>
     <select id="val" name="val">
       <option value="">Toutes</option>
       {% for v in validations() %}
@@ -80,7 +80,7 @@
   <thead>
     <tr>
       <th>Engin</th><th>Marque / Modèle</th><th>Immat.</th><th>Famille</th>
-      <th>Unité / Agence</th><th>Statut</th><th>État</th><th>Compteur</th>
+      <th>Unité de Production (UP) / Agence</th><th>Statut</th><th>État</th><th>Compteur</th>
     </tr>
   </thead>
   <tbody>
@@ -99,7 +99,7 @@
         {% else %}<span class="badge gris">{{ lib }}</span>{% endif %}
       </td>
       <td>{{ e['ETA_LIBELLE'] or '—' }}</td>
-      <td>{% if e['BMO_VALHA'] is not none %}{{ e['BMO_VALHA']|heures }}<br><small>le {{ e['BMO_DATEHC']|frdate }}</small>{% else %}—{% endif %}</td>
+      <td>{% if e['COMPTEUR_VAL'] is not none %}{{ e['COMPTEUR_VAL']|heures }}<br><small>le {{ e['COMPTEUR_DATE']|frdate }}</small>{% elif e['BMO_HEURES'] is not none %}{{ e['BMO_HEURES']|heures }}<br><small>le {{ e['BMO_DATEHC']|frdate }}</small>{% else %}—{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

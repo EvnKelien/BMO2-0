@@ -1,0 +1,61 @@
+"""BMO 2.0 — lanceur silencieux.
+
+Double-cliquez sur ce fichier pour lancer l'application sans fenêtre noire.
+Le navigateur s'ouvre tout seul. Les messages de diagnostic sont écrits
+dans journal.txt, à côté de la base de données.
+"""
+import subprocess
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+
+DOSSIER = Path(__file__).parent
+sys.path.insert(0, str(DOSSIER))
+JOURNAL = DOSSIER / "journal.txt"
+
+
+def journal(message):
+    try:
+        with open(JOURNAL, "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {message}\n")
+    except OSError:
+        pass
+
+
+try:
+    import flask
+    import openpyxl
+except ImportError:
+    journal("Composants manquants : installation en cours (premier lancement)...")
+    Flags = 0x08000000 if sys.platform == "win32" else 0
+    subprocess.run([sys.executable, "-m", "pip", "install", "--user", "-r",
+                    str(DOSSIER / "requirements.txt")], creationflags=Flags)
+    try:
+        import flask
+        import openpyxl
+    except ImportError:
+        journal("ERREUR : l'installation automatique a échoué. "
+                "Lancez Lancer_BMO_2.0.bat pour voir le message complet.")
+        raise
+
+from database import DB_PATH, init_db, sauvegarde_quotidienne, get_db
+from app import app, ouvrir_navigateur_quand_pret
+
+try:
+    init_db()
+    sauvegarde_quotidienne()
+    conn = get_db()
+    nb_engins = conn.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]
+    conn.close()
+    journal(f"Base : {DB_PATH}")
+    if nb_engins == 0:
+        journal("ATTENTION : la base est vide. "
+                "Importez le fichier « Données BMO.xlsx » depuis la page Import.")
+    else:
+        journal(f"{nb_engins} engins dans le parc.")
+    threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
+    app.run(host="127.0.0.1", port=5000, threaded=True, debug=False)
+except Exception as e:
+    journal(f"ERREUR au lancement : {e}")
+    raise

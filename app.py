@@ -166,7 +166,7 @@ REFERENTIELS = {
         "jointures": ["LEFT JOIN DT ON DT.DT_ID = ATX.DT_ID"],
     },
     "unite": {
-        "table": "UNITE", "libelle": "Unités",
+        "table": "UNITE", "libelle": "Unités de Production (UP)",
         "champs": [("UNI_LIBELLE", "Libellé", "texte"),
                    ("ATX_ID", "Agence (ATX)", "fk:ATX:ATX_ID:ATX_LIBELLE")],
         "colonnes": [("UNI_ID", "N°"), ("UNI_LIBELLE", "Libellé"),
@@ -208,7 +208,7 @@ REFERENTIELS = {
         "ordre": "STA_TRI",
     },
     "validation": {
-        "table": "VALIDATION", "libelle": "Validations",
+        "table": "VALIDATION", "libelle": "Statuts de validation",
         "champs": [("VAL_LIBELLE", "Libellé", "texte"),
                    ("VAL_TRI", "Ordre d'affichage", "nombre")],
         "colonnes": [("VAL_ID", "N°"), ("VAL_LIBELLE", "Libellé"), ("VAL_TRI", "Ordre")],
@@ -386,10 +386,18 @@ def classer_par_identifiant(engins, saisie):
     return [e for _, _, e in notees], not notees
 
 
+DERNIER_RELEVE = ("(SELECT HCO_VALEUR_HC FROM HCO WHERE HCO.BMO_ID = BMO.ID "
+                  "ORDER BY HCO_DATE_HC DESC, HCO_ID DESC LIMIT 1)")
+DERNIERE_DATE_RELEVE = ("(SELECT HCO_DATE_HC FROM HCO WHERE HCO.BMO_ID = BMO.ID "
+                        "ORDER BY HCO_DATE_HC DESC, HCO_ID DESC LIMIT 1)")
+
+
 def requete_engins(filtres, atx=None):
-    sql = """SELECT BMO.*, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE,
+    sql = ("""SELECT BMO.*, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE,
                     UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE, STATUT.STA_LIBELLE,
-                    ETAT.ETA_LIBELLE, VALIDATION.VAL_LIBELLE, BAREME.BAR_LIBELLE
+                    ETAT.ETA_LIBELLE, VALIDATION.VAL_LIBELLE, BAREME.BAR_LIBELLE,
+                    """ + DERNIER_RELEVE + """ AS COMPTEUR_VAL,
+                    """ + DERNIERE_DATE_RELEVE + """ AS COMPTEUR_DATE
              FROM BMO
              LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID
              LEFT JOIN SOUS_FAMILLE ON SOUS_FAMILLE.SFA_ID = BMO.SFA_ID
@@ -399,7 +407,7 @@ def requete_engins(filtres, atx=None):
              LEFT JOIN ETAT ON ETAT.ETA_ID = BMO.ETA_ID
              LEFT JOIN VALIDATION ON VALIDATION.VAL_ID = BMO.VAL_ID
              LEFT JOIN BAREME ON BAREME.BAR_ID = BMO.BAR_ID
-             WHERE 1=1"""
+             WHERE 1=1""")
     params = []
     if filtres.get("q"):
         sql += """ AND (BMO.BMO_MAR LIKE ? OR BMO.BMO_MOD LIKE ? OR BMO.BMO_IMMAT LIKE ?
@@ -434,6 +442,19 @@ def enregistrer_histo_statut(bmo_id, sta_avant, sta_apres, commentaire=""):
                (BMO_ID, HIS_DATE, HIS_LDAP, STA_AVANT, STA_APRES, HIS_COMMENTAIRE)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (bmo_id, now(), ldap_courant(), sta_avant, sta_apres, commentaire))
+
+
+def id_statut_sortie():
+    ligne = get_db().execute(
+        "SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?",
+        (STATUT_SORTIE,)).fetchone()
+    return ligne["STA_ID"] if ligne else None
+
+
+def fiche_verrouillee(engin):
+    """Fiche d'un engin sorti du parc : lecture seule pour un utilisateur lambda."""
+    u = utilisateur_courant()
+    return (not u["admin"]) and engin["STA_LIBELLE"] == STATUT_SORTIE
 
 
 # Contrôles de cohérence avant enregistrement d'un engin,
@@ -528,6 +549,16 @@ def champs_obligatoires_manquants(v):
     if fam == FAMILLE_TRACTEUR and not v.get("BMO_BLINDAGE"):
         ajouter("BMO_BLINDAGE", "Blindage (oblig. pour les tracteurs)")
 
+    # Date de sortie obligatoire pour le statut "Sortie"
+    # (date de vente ou de mise au rebut, differente de la date de saisie)
+    if v.get("STA_ID"):
+        ligne = get_db().execute(
+            "SELECT STA_LIBELLE FROM STATUT WHERE STA_ID = ?",
+            (v["STA_ID"],)).fetchone()
+        if ligne and ligne["STA_LIBELLE"] == STATUT_SORTIE and not v.get("BMO_SOR"):
+            ajouter("BMO_SOR", "Date de sortie du parc "
+                               "(oblig. pour le statut Sortie : vente ou rebut)")
+
     return manquants
 
 
@@ -615,12 +646,16 @@ def accueil():
            LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
         + condition + " AND strftime('%Y', INT_DATE) = ?",
         params + [datetime.now().strftime("%Y")]).fetchone()[0] or 0
-    condition_atx = " WHERE UNITE.ATX_ID = ?" if atx is not None else ""
+    condition_atx = " WHERE 1=1" + (" AND UNITE.ATX_ID = ?" if atx is not None else "")
     a_corriger = db.execute(
         "SELECT COUNT(*) FROM BMO "
         "LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"
-        + condition_atx + " AND BMO.VAL_ID = ?",
-        ([atx] if atx is not None else []) + [VALIDATION_A_CORRIGER]).fetchone()[0]
+        + condition_atx
+        + " AND BMO.VAL_ID = ?"
+        + " AND (BMO.STA_ID IS NULL OR BMO.STA_ID NOT IN"
+        + "     (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))",
+        ([atx] if atx is not None else [])
+        + [VALIDATION_A_CORRIGER, STATUT_SORTIE]).fetchone()[0]
     return render_template("dashboard.html", total=total, par_statut=par_statut,
                            par_famille=par_famille, interventions=interventions,
                            releves=releves, cout_annee=cout_annee,
@@ -699,9 +734,14 @@ def engin_detail(engin_id):
     total_cout = db.execute(
         "SELECT SUM(INT_COUT) FROM INTERVENTION WHERE BMO_ID = ?",
         (engin_id,)).fetchone()[0] or 0
+    dernier_hco = db.execute(
+        """SELECT * FROM HCO WHERE BMO_ID = ?
+           ORDER BY HCO_DATE_HC DESC, HCO_ID DESC LIMIT 1""",
+        (engin_id,)).fetchone()
     return render_template("engins/detail.html", engin=engin, hco=hco,
                            interventions=interventions, histo=histo,
-                           total_cout=total_cout)
+                           total_cout=total_cout, dernier_hco=dernier_hco,
+                           verrouillee=fiche_verrouillee(engin))
 
 
 @app.route("/engins/<int:engin_id>/modifier", methods=["GET", "POST"])
@@ -709,6 +749,10 @@ def engin_modifier(engin_id):
     engin = ligne_engin(engin_id)
     if engin is None:
         abort(404)
+    if fiche_verrouillee(engin):
+        flash("Engin sorti du parc : fiche modifiable par l'administrateur seul.",
+              "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     if request.method == "POST":
         v = champs_formulaire_engin(request.form)
         manquants = champs_obligatoires_manquants(v)
@@ -782,11 +826,23 @@ def engin_statut(engin_id):
     engin = ligne_engin(engin_id)
     if engin is None:
         abort(404)
+    if fiche_verrouillee(engin):
+        flash("Engin sorti du parc : statut modifiable par l'administrateur seul.",
+              "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     nouveau = request.form.get("STA_ID", "").strip()
     sta = int(nouveau) if nouveau else None
+    date_sortie = request.form.get("BMO_SOR", "").strip() or None
+    if sta == id_statut_sortie() and not date_sortie and not engin["BMO_SOR"]:
+        flash("La date de sortie du parc est obligatoire "
+              "(date de vente ou de mise au rebut).", "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     get_db().execute(
         "UPDATE BMO SET STA_ID = ?, DTUP = ?, LDAP_UP = ? WHERE ID = ?",
         (sta, now(), ldap_courant(), engin_id))
+    if sta == id_statut_sortie() and date_sortie:
+        get_db().execute("UPDATE BMO SET BMO_SOR = ? WHERE ID = ?",
+                         (date_sortie, engin_id))
     enregistrer_histo_statut(engin_id, engin["STA_ID"], sta,
                              request.form.get("commentaire", "").strip())
     get_db().commit()
@@ -797,8 +853,12 @@ def engin_statut(engin_id):
 # ------------------------------------------------------------- compteurs horaires
 @app.route("/engins/<int:engin_id>/hco", methods=["POST"])
 def hco_ajouter(engin_id):
-    if ligne_engin(engin_id) is None:
+    engin = ligne_engin(engin_id)
+    if engin is None:
         abort(404)
+    if fiche_verrouillee(engin):
+        flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     date = request.form.get("HCO_DATE_HC", "").strip()
     valeur = request.form.get("HCO_VALEUR_HC", "").strip()
     if not date or valeur == "":
@@ -811,9 +871,9 @@ def hco_ajouter(engin_id):
              request.form.get("HCO_COMMENTAIRE", "").strip() or None, now(),
              ldap_courant()))
         get_db().execute(
-            """UPDATE BMO SET BMO_DATEHC = ?, BMO_VALHA = ?, DTUP = ?, LDAP_UP = ?
+            """UPDATE BMO SET BMO_HEURES = ?, BMO_DATEHC = ?, DTUP = ?, LDAP_UP = ?
                WHERE ID = ?""",
-            (date, float(valeur.replace(",", ".")), now(), ldap_courant(), engin_id))
+            (float(valeur.replace(",", ".")), date, now(), ldap_courant(), engin_id))
         get_db().commit()
         flash("Relevé de compteur horaire enregistré.", "ok")
     return redirect(url_for("engin_detail", engin_id=engin_id))
@@ -876,6 +936,12 @@ def interventions():
 
 @app.route("/engins/<int:engin_id>/interventions", methods=["POST"])
 def intervention_ajouter(engin_id):
+    engin = ligne_engin(engin_id)
+    if engin is None:
+        abort(404)
+    if fiche_verrouillee(engin):
+        flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
+        return redirect(url_for("engin_detail", engin_id=engin_id))
     date = request.form.get("INT_DATE", "").strip()
     if not date:
         flash("La date de l'intervention est obligatoire.", "erreur")
@@ -907,6 +973,10 @@ def intervention_modifier(int_id):
         "SELECT * FROM INTERVENTION WHERE INT_ID = ?", (int_id,)).fetchone()
     if intervention is None or ligne_engin(intervention["BMO_ID"]) is None:
         abort(404)
+    if fiche_verrouillee(ligne_engin(intervention["BMO_ID"])):
+        flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
+        return redirect(url_for("engin_detail",
+                                engin_id=intervention["BMO_ID"]))
     if request.method == "POST":
         date = request.form.get("INT_DATE", "").strip()
         cout = request.form.get("INT_COUT", "").strip().replace(",", ".")
@@ -990,11 +1060,14 @@ def export(quoi):
         lignes = [[e["ID"], e["FAM_LIBELLE"], e["SFA_LIBELLE"], e["BMO_MAR"],
                    e["BMO_MOD"], e["BMO_IMMAT"], e["BMO_SERIE"], e["UNI_LIBELLE"],
                    e["ATX_LIBELLE"], e["STA_LIBELLE"], e["ETA_LIBELLE"],
-                   e["BMO_VALHA"], e["BMO_DATEHC"], e["VAL_LIBELLE"]]
+                   e["BMO_VALHA"], e["COMPTEUR_VAL"], e["COMPTEUR_DATE"],
+                   e["VAL_LIBELLE"]]
                   for e in requete_engins({}, filtre_atx())]
         entete = ["N°", "Famille", "Sous-famille", "Marque", "Modèle",
-                  "Immatriculation", "N° série", "Unité", "Agence", "Statut",
-                  "État", "Compteur horaire", "Date relevé", "Validation"]
+                  "Immatriculation", "N° série", "Unité de Production (UP)",
+                  "Agence", "Statut", "État", "Valeur d'achat (€)",
+                  "Compteur (dernier relevé)", "Date du relevé",
+                  "Statut de validation"]
     elif quoi == "interventions":
         lignes = [[i["INT_ID"], i["INT_DATE"], i["BMO_MAR"], i["BMO_MOD"],
                    i["BMO_IMMAT"], i["TYP_LIBELLE"], i["INT_LIBELLE"],

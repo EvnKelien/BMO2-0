@@ -48,7 +48,7 @@
 
   <h2>Affectation</h2>
   <div class="ligne">
-    <label>Unité <span class="obligatoire" title="Champ obligatoire">*</span>
+    <label>Unité de Production (UP) <span class="obligatoire" title="Champ obligatoire">*</span>
       <select name="UNI_ID" required class="{{ 'manquant' if 'UNI_ID' in erreurs else '' }}">
         <option value="">—</option>
         {% for u in unites() %}
@@ -58,7 +58,7 @@
     </label>
     <label>Site <span class="obligatoire" title="Champ obligatoire">*</span>
       <input type="text" name="BMO_SITE" required class="{{ 'manquant' if 'BMO_SITE' in erreurs else '' }}" value="{{ engin['BMO_SITE'] if engin else '' }}"></label>
-    <label>Localisation
+    <label>Localisation (CP)
       <input type="text" name="BMO_LOC" class="{{ 'manquant' if 'BMO_LOC' in erreurs else '' }}" value="{{ engin['BMO_LOC'] if engin else '' }}"></label>
   </div>
 
@@ -81,7 +81,7 @@
       </select>
     </label>
     {% if courant and courant.admin %}
-    <label>Validation
+    <label>Statut de validation
       <select name="VAL_ID">
         <option value="">—</option>
         {% for v in validations() %}
@@ -90,13 +90,13 @@
       </select>
     </label>
     {% elif engin %}
-    <label>Validation (modifiable par l'admin seulement)
+    <label>Statut de validation (modifiable par l'admin seulement)
       <select disabled>
         <option selected>{{ engin['VAL_LIBELLE'] or 'Non renseignée' }}</option>
       </select>
     </label>
     {% endif %}
-    <label>Compteur horaire (h)
+    <label>Valeur d'achat (€)
       <input type="text" name="BMO_VALHA" value="{{ engin['BMO_VALHA'] if engin and engin['BMO_VALHA'] is not none else '' }}"></label>
     <label>Date d'achat
       <input type="date" name="BMO_DATEHA" class="{{ 'manquant' if 'BMO_DATEHA' in erreurs else '' }}" value="{{ engin['BMO_DATEHA'][:10] if engin and engin['BMO_DATEHA'] else '' }}"></label>
@@ -127,11 +127,11 @@
   </div>
   {% if courant and courant.admin %}
   <div class="ligne pleine">
-    <label>Observation de validation <textarea name="BMO_OBSVAL" rows="2">{{ engin['BMO_OBSVAL'] if engin else '' }}</textarea></label>
+    <label>Observation du statut de validation <textarea name="BMO_OBSVAL" rows="2">{{ engin['BMO_OBSVAL'] if engin else '' }}</textarea></label>
   </div>
   {% elif engin and engin['BMO_OBSVAL'] %}
   <div class="ligne pleine">
-    <label>Observation de validation (modifiable par l'admin seulement)
+    <label>Observation du statut de validation (modifiable par l'admin seulement)
       <textarea readonly rows="2">{{ engin['BMO_OBSVAL'] }}</textarea></label>
   </div>
   {% endif %}

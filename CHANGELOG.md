@@ -136,3 +136,43 @@ Chaque version correspond à un ou plusieurs commits publiés sur ce dépôt.
     sauf si la modification ne porte que sur statut, état, compteur horaire,
     site ou unité (affectation) ;
   - filtre « Validation » ajouté à la barre de filtres de la page Engins.
+
+## Version 1.10 — 09/12/2026 — Confort des référentiels, compteur fiabilisé et lancement par icône
+
+- **Modification en haut des pages Référentiels** : cliquer sur « Modifier »
+  affiche le formulaire de modification pré-rempli en haut de la page (avec
+  Enregistrer / Annuler), au lieu du formulaire en bas de liste.
+- **Compteur des engins « à corriger » fiabilisé** : l'indicateur de l'accueil
+  comptait tous les engins au lieu de ceux à corriger ; la condition de
+  filtrage a été corrigée (et les engins « Sortie » en sont exclus).
+- **Compteur horaire = dernier relevé** : la carte compteur de la fiche engin
+  affiche désormais le dernier relevé enregistré dans l'historique (HCO), avec
+  sa date ; à défaut, la valeur saisie sur la fiche. La colonne compteur de la
+  liste suit la même règle.
+- **Correction d'un bug d'écrasement** : enregistrer un relevé de compteur
+  recopiait sa valeur dans le champ « Valeur d'achat (€) » (BMO_VALHA) de la
+  fiche, effaçant la valeur d'achat du matériel. Le relevé met maintenant à
+  jour le compteur (BMO_HEURES) et sa date (BMO_DATEHC), sans toucher à la
+  valeur d'achat. ⚠️ Les relevés saisis avant cette mise à jour ont pu
+  écraser des valeurs d'achat : utiliser les sauvegardes quotidiennes
+  (`sauvegardes/bmo2_AAAA-MM-JJ.db`) pour vérifier et restaurer.
+- **Libellés précisés** (fiche, liste, formulaire, export) :
+  « Valeur d'achat (€) » (BMO_VALHA, qui n'est pas un compteur),
+  « Unité de Production (UP) », « Localisation (CP) », « Statut de validation »,
+  « H/km compteur », « Date de sortie du parc (vente ou mise au rebut) ».
+- **Export Engins enrichi** : nouvelles colonnes « Valeur d'achat (€) »,
+  « Compteur (dernier relevé) », « Date du relevé » et « Statut de validation ».
+- **Date de sortie obligatoire** : passer un engin au statut « Sortie » exige
+  de saisir la date de sortie (vente ou rebut), qui peut différer de la date de
+  la saisie ; le contrôle figure aussi dans les champs obligatoires.
+- **Fiche « Sortie » verrouillée** : une fiche d'engin sorti du parc ne peut
+  plus être modifiée par un utilisateur (fiche, statut, relevés,
+  interventions) ; seul un administrateur conserve la main. Un bandeau
+  l'indique sur la fiche.
+- **Lancement par icône** :
+  - nouveau lanceur silencieux `BMO 2.0.pyw` (aucune fenêtre noire),
+    installe les composants si besoin puis ouvre l'application ;
+  - icône dédiée `icone BMO.ico` (tracteur sur fond vert forêt) ;
+  - script `Créer le raccourci.bat` : à exécuter une fois par poste, il place
+    le raccourci « BMO 2.0 » sur le Bureau. L'ancien fichier .bat reste
+    disponible en secours.
