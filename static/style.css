@@ -28,8 +28,14 @@ nav a {
 }
 nav a:hover { background: rgba(255,255,255,.12); color: #fff; }
 nav a.actif { color: #fff; box-shadow: inset 0 -3px 0 #fff; }
-.exports { margin-left: auto; font-size: 12.5px; display: flex; gap: 10px; align-items: center; color: #b9d4c4; }
-.exports a { color: #fff; padding: 4px 8px; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; }
+/* v2.0.3 : un seul bouton Export avec menu déroulant (à la place des 3 liens) */
+.menu-export { margin-left: auto; position: relative; }
+.bouton-export { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.bouton-export:hover { background: rgba(255,255,255,.28); }
+.menu-export-liste { display: none; position: absolute; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid #dfe3df; border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.18); min-width: 190px; z-index: 1300; padding: 6px; }
+.menu-export.ouvert .menu-export-liste { display: block; }
+.menu-export-liste a { display: block; color: var(--texte); padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.menu-export-liste a:hover { background: #eef4ee; color: var(--vert); }
 .session { font-size: 12.5px; color: #dcebe1; padding: 4px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 12px; }
 .session { display: inline-flex; align-items: center; gap: 8px; }
 .form-quitter { display: inline; margin: 0; }
@@ -124,11 +130,24 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9ecfb2; border-c
 .legende-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .pastille { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); font-size: 14px; }
 .legende-note { color: var(--gris); font-size: 12.5px; }
-.coches-familles { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0; }
+/* v2.0.3 : filtres familles/sous-familles — menus déroulants à cases à cocher */
+.menu-coches { position: relative; }
+.menu-coches-bouton { width: 100%; text-align: left; background: #fff; border: 1px solid #cfd6cf; border-radius: 6px; padding: 7px 10px; font-size: 13.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-coches-bouton::after { content: " ▾"; color: var(--gris); }
+.menu-coches-bouton:hover { border-color: var(--vert); }
+.menu-coches-liste { display: none; position: absolute; left: 0; top: calc(100% + 4px); background: #fff; border: 1px solid #dfe3df; border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.15); min-width: 260px; max-height: 300px; overflow-y: auto; z-index: 1250; padding: 8px 10px; }
+.menu-coches.ouvert .menu-coches-liste { display: block; }
+.menu-coches-liste .coche { display: flex; align-items: center; gap: 7px; padding: 5px 4px; font-size: 13.5px; cursor: pointer; border-radius: 5px; }
+.menu-coches-liste .coche:hover { background: #f2f6f2; }
+.menu-coches-liste .coche input { width: auto; }
+
+/* v2.0.3 : bouton rouge « Déclarer un sinistre » en en-tête de fiche équipement */
+.sinistre-alerte { background: var(--rouge); color: #fff; font-size: 14px; padding: 6px 14px; vertical-align: middle; margin-left: 10px; }
+.sinistre-alerte:hover { background: #8e2d23; }
 .aide-depliable { border: 1.5px solid #cfe0cf; background: #f4f8f4; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
 .aide-depliable summary { cursor: pointer; font-weight: 600; color: var(--vert); }
 .aide-depliable ol { margin: 10px 0 4px; padding-left: 20px; }
 .aide-depliable li { margin-bottom: 8px; line-height: 1.45; }
 .carte-identite { background: #f4f6f4; border: 1px solid #dfe3df; border-radius: 8px; padding: 6px 16px 12px; margin-bottom: 16px; }
 .carte-identite h2 { margin-top: 10px; }
-.coches-familles .coche { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
+.coche { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; cursor: pointer; }

@@ -9,7 +9,7 @@ La structure reprend celle de votre base Access **BMO.accdb** (tables et jointur
 et ajoute le **suivi des interventions** et le **module de déclaration de sinistres**
 (incendie sur équipement en forêt, avec pièces jointes et rapport imprimable).
 
-**Version actuelle : 2.0.2** — voir le [journal des versions](CHANGELOG.md) et
+**Version actuelle : 2.0.3** — voir le [journal des versions](CHANGELOG.md) et
 le [rapport d'audit](AUDIT_SECURITE.md) (sécurité, robustesse, performance).
 
 ---

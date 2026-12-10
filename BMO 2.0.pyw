@@ -15,6 +15,16 @@ DOSSIER = Path(__file__).parent
 sys.path.insert(0, str(DOSSIER))
 JOURNAL = DOSSIER / "journal.txt"
 
+# v2.0.3 : la page de lancement s'ouvre avant TOUT le reste (chargement des
+# composants, verification pip, preparation de la base) : retour visuel
+# immediat au double-clic, meme sur un partage reseau lent.
+import webbrowser
+from demarrage import ecrire_page_demarrage
+
+_page = ecrire_page_demarrage()
+if _page:
+    webbrowser.open(_page.as_uri())
+
 
 def journal(message):
     try:
@@ -39,13 +49,6 @@ except ImportError:
         journal("ERREUR : l'installation automatique a échoué. "
                 "Lancez Lancer_BMO_2.0.bat pour voir le message complet.")
         raise
-
-import webbrowser
-from demarrage import ecrire_page_demarrage
-
-page = ecrire_page_demarrage()
-if page:
-    webbrowser.open(page.as_uri())
 
 from database import DB_PATH, init_db, sauvegarde_quotidienne, get_db
 from app import app, arreter_instance_precedente, ouvrir_navigateur_quand_pret

@@ -18,27 +18,39 @@
     <label for="imm">Immat. / n° de série</label>
     <input type="text" id="imm" name="imm" value="{{ filtres.imm }}" placeholder="Fautes tolérées">
   </div>
-  <div class="champ" style="flex:3">
+  <div class="champ" style="flex:2">
     <label>Familles (aucune coche = toutes)</label>
-    <div class="coches-familles" id="groupe-familles">
-      {% set familles_choisies = filtres.fam.split(',') if filtres.fam else [] %}
-      {% for f in familles() %}
-      <label class="coche">
-        <input type="checkbox" name="fam" value="{{ f['FAM_ID'] }}"
-               {% if f['FAM_ID']|string in familles_choisies %}checked{% endif %}>
-        {{ f['FAM_LIBELLE'] }}
-      </label>
-      {% endfor %}
+    <div class="menu-coches" data-menu="familles">
+      <button type="button" class="menu-coches-bouton" aria-haspopup="true" aria-expanded="false">Toutes</button>
+      <div class="menu-coches-liste">
+        {% set familles_choisies = filtres.fam.split(',') if filtres.fam else [] %}
+        {% for f in familles() %}
+        <label class="coche">
+          <input type="checkbox" name="fam" value="{{ f['FAM_ID'] }}"
+                 data-libelle="{{ f['FAM_LIBELLE'] }}"
+                 {% if f['FAM_ID']|string in familles_choisies %}checked{% endif %}>
+          {{ f['FAM_LIBELLE'] }}
+        </label>
+        {% endfor %}
+      </div>
     </div>
   </div>
-  <div class="champ">
-    <label for="sfa">Sous-famille</label>
-    <select id="sfa" name="sfa">
-      <option value="">Toutes</option>
-      {% for s in sous_familles() %}
-      <option value="{{ s['SFA_ID'] }}" data-fam="{{ s['FAM_ID'] }}" {% if filtres.sfa == s['SFA_ID']|string %}selected{% endif %}>{{ s['SFA_LIBELLE'] }}</option>
-      {% endfor %}
-    </select>
+  <div class="champ" style="flex:2">
+    <label>Sous-familles (selon familles cochées)</label>
+    <div class="menu-coches" data-menu="sous-familles">
+      <button type="button" class="menu-coches-bouton" aria-haspopup="true" aria-expanded="false">Toutes</button>
+      <div class="menu-coches-liste">
+        {% set sous_choisies = filtres.sfa.split(',') if filtres.sfa else [] %}
+        {% for s in sous_familles() %}
+        <label class="coche">
+          <input type="checkbox" name="sfa" value="{{ s['SFA_ID'] }}" data-fam="{{ s['FAM_ID'] }}"
+                 data-libelle="{{ s['SFA_LIBELLE'] }}"
+                 {% if s['SFA_ID']|string in sous_choisies %}checked{% endif %}>
+          {{ s['SFA_LIBELLE'] }}
+        </label>
+        {% endfor %}
+      </div>
+    </div>
   </div>
   <div class="champ">
     <label for="uni">Unité de Production (UP)</label>

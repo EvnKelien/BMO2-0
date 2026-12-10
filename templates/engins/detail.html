@@ -3,7 +3,12 @@
 {% block contenu %}
 <div class="entete-page">
   <h1>{{ engin['BMO_MAR'] or 'Équipement' }} {{ engin['BMO_MOD'] or '' }}
-    <span class="badge id-bmo" title="Identifiant unique de l'équipement (ID BMO)">ID BMO {{ engin['ID']|idbmo }}</span></h1>
+    <span class="badge id-bmo" title="Identifiant unique de l'équipement (ID BMO)">ID BMO {{ engin['ID']|idbmo }}</span>
+    {% if not verrouillee %}
+    <a class="bouton sinistre-alerte" href="{{ url_for('sinistre_nouveau', bmo=engin['ID']) }}"
+       title="Déclarer un sinistre (incendie) pour cet équipement">🔔 Déclarer un sinistre</a>
+    {% endif %}
+  </h1>
   <div>
     {% if not verrouillee %}
     <a class="bouton secondaire" href="{{ url_for('engin_modifier', engin_id=engin['ID']) }}">✎ Modifier la fiche</a>
@@ -208,9 +213,6 @@
       </tbody>
     </table>
     {% else %}<p class="rien">Aucun sinistre déclaré pour cet équipement.</p>{% endif %}
-    {% if not verrouillee %}
-    <p><a class="bouton secondaire" href="{{ url_for('sinistre_nouveau', bmo=engin['ID']) }}">Déclarer un sinistre pour cet équipement</a></p>
-    {% endif %}
 
     <h2>Relevés de compteur horaire</h2>
     {% if hco %}

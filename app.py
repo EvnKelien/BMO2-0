@@ -3,8 +3,19 @@
 Structure issue de la base Access BMO.accdb, enrichie du suivi des
 interventions et du module de déclaration de sinistres (incendie).
 Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
-Version : 2.0.2 (voir CHANGELOG.md)
+Version : 2.0.3 (voir CHANGELOG.md)
 """
+# v2.0.3 : la page de lancement s'ouvre AVANT tout chargement lourd (Flask,
+# base reseau...), pour un retour visuel immediat au double-clic. Ce bloc
+# ne s'execute que quand le fichier est lance directement (python app.py),
+# jamais quand app est importe (tests, lanceur .pyw qui s'en charge).
+if __name__ == "__main__":
+    import webbrowser
+    from demarrage import ecrire_page_demarrage
+    _page_demarrage = ecrire_page_demarrage()
+    if _page_demarrage:
+        webbrowser.open(_page_demarrage.as_uri())
+
 import csv
 import getpass
 import html
@@ -34,7 +45,7 @@ from database import DB_PATH, get_db as ouvrir_connexion
 from database import dossier_pj, init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.0.3"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -718,8 +729,15 @@ def requete_engins(filtres, atx=None, engin_id=None):
         elif familles:
             sql += f" AND BMO.FAM_ID IN ({','.join('?' * len(familles))})"
             params += familles
+    if filtres.get("sfa"):
+        # v2.0.3 : sous-familles multiples ("56,57" ou plusieurs valeurs).
+        sous = [f.strip() for f in str(filtres["sfa"]).split(",") if f.strip()]
+        if "0" in sous:
+            sql += " AND BMO.SFA_ID IS NULL"
+        elif sous:
+            sql += f" AND BMO.SFA_ID IN ({','.join('?' * len(sous))})"
+            params += sous
     for champ, colonne in [("sta", "BMO.STA_ID"), ("eta", "BMO.ETA_ID"),
-                           ("sfa", "BMO.SFA_ID"),
                            ("uni", "BMO.UNI_ID"), ("val", "BMO.VAL_ID")]:
         if filtres.get(champ) == "0":
             sql += f" AND {colonne} IS NULL"
@@ -1199,10 +1217,12 @@ def carte_marqueurs_json():
 @app.route("/engins")
 def engins():
     filtres = {c: request.args.get(c, "").strip()
-               for c in ("q", "id", "imm", "sta", "eta", "sfa", "uni",
+               for c in ("q", "id", "imm", "sta", "eta", "uni",
                          "val", "loc")}
-    # v2.0.2 : familles multiples (cases a cocher ou fam=9,2 dans l'URL).
+    # v2.0.2/v2.0.3 : familles et sous-familles multiples (cases a cocher
+    # ou fam=9,2 / sfa=56,57 dans l'URL).
     filtres["fam"] = ",".join(request.args.getlist("fam"))
+    filtres["sfa"] = ",".join(request.args.getlist("sfa"))
     liste = requete_engins(filtres, filtre_atx())
     aucune_immat = False
     if filtres.get("imm"):
@@ -2088,10 +2108,6 @@ def ouvrir_navigateur_quand_pret():
 
 
 if __name__ == "__main__":
-    from demarrage import ecrire_page_demarrage
-    _page = ecrire_page_demarrage()
-    if _page:
-        webbrowser.open(_page.as_uri())
     init_db()
     sauvegarde_quotidienne()
     threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()

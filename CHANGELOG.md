@@ -346,6 +346,29 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
 
+## Version 2.0.3 — 09/12/2026 — Export en un bouton, sinistre plus visible, menus à cocher, page de lancement instantanée
+
+**Modifié**
+- **Export réuni en un seul bouton** : la barre du haut affiche un bouton
+  « Export ⌄ » qui ouvre un menu (Équipements / Interventions / Sinistres, en
+  CSV) — remplace les 3 liens côte à côte qui prenaient trop de place.
+  Les exports restent accessibles à tous les utilisateurs.
+- **Bouton « 🔔 Déclarer un sinistre »** remonté dans l'en-tête de la fiche
+  équipement, à côté du badge ID BMO : bouton rouge très visible, pré-rempli
+  avec l'équipement ouvert. L'ancien bouton du bas de fiche est retiré.
+- **Page Sinistres** : le bouton « Déclarer un sinistre » est retiré ; la page
+  devient une page de consultation/suivi, la déclaration se fait depuis la
+  fiche d'un équipement.
+- **Recherche d'équipements** : les cases à cocher alignées sont remplacées par
+  deux menus déroulants à cases à cocher :
+  - « Familles ▾ » (aucune coche = toutes) ;
+  - « Sous-familles ▾ », multi-cochable, dont les choix suivent les familles
+    cochées (toutes si aucune famille cochée) ; le filtre URL s'étend
+    (`?sfa=56,57`), les liens existants restent compatibles.
+- **Page de lancement** : elle s'ouvre désormais avant tout chargement lourd
+  (composants, vérification d'installation, base réseau) — retour visuel
+  immédiat au double-clic, l'application la remplace quand elle est prête.
+
 ## Version 2.0.2 — 09/12/2026 — Vocabulaire « équipements », page de lancement, cartes 4 familles, recherche multi-familles, module sinistre incendie
 
 **Ajouté**

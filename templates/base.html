@@ -7,6 +7,7 @@
 <link rel="icon" href="{{ url_for('icone_bmo') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script src="{{ url_for('static', filename='sous_familles.js') }}" defer></script>
+<script src="{{ url_for('static', filename='menu.js') }}" defer></script>
 </head>
 <body>
 <header>
@@ -21,11 +22,14 @@
     <a href="{{ url_for('utilisateurs') }}" {% if request.endpoint == 'utilisateurs' %}class="actif"{% endif %}>Utilisateurs</a>
     <a href="{{ url_for('importer') }}" {% if request.endpoint == 'importer' %}class="actif"{% endif %}>Import Excel</a>
     {% endif %}
-    <div class="exports">
-      <span>Export :</span>
-      <a href="{{ url_for('export', quoi='engins') }}">Équipements (CSV)</a>
-      <a href="{{ url_for('export', quoi='interventions') }}">Interventions (CSV)</a>
-      <a href="{{ url_for('export', quoi='sinistres') }}">Sinistres (CSV)</a>
+    <div class="menu-export">
+      <button type="button" class="bouton-export" id="bouton-export"
+              aria-haspopup="true" aria-expanded="false">Export ⌄</button>
+      <div class="menu-export-liste" id="menu-export-liste">
+        <a href="{{ url_for('export', quoi='engins') }}">Équipements (CSV)</a>
+        <a href="{{ url_for('export', quoi='interventions') }}">Interventions (CSV)</a>
+        <a href="{{ url_for('export', quoi='sinistres') }}">Sinistres (CSV)</a>
+      </div>
     </div>
   </nav>
   {% if courant %}
