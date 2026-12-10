@@ -346,6 +346,39 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
 
+## Version 2.0.4 — 10/12/2026 — Type de sinistre, statut « Expertise faite », un seul onglet au démarrage, cartes de l'accueil, menus à cocher corrigés
+
+**Ajouté**
+- **Type de sinistre demandé au début** (R6) : la déclaration commence par un
+  choix entre **Incendie / Bris machine / Vandalisme / Vol** (4 tuiles). Seul
+  l'**incendie** est pris en charge pour l'instant ; les 3 autres sont affichés
+  « disponible prochainement » et ne sont pas cliquables. Le type est enregistré
+  dans la base (nouvelle colonne `SIN_TYPE` + référentiel `TYPE_SINISTRE`,
+  migration automatique des bases existantes) et affiché dans la liste, la
+  fiche, l'impression et l'export CSV (colonne « Type »).
+
+**Modifié**
+- **Statuts de sinistre** (R7) : le statut « En cours » devient
+  **« Expertise faite »** (Déclaré → Expertise faite → Clôturé). Le renommage
+  est automatique sur les bases existantes ; la clôture reste réservée à
+  l'administrateur.
+- **Cartes de l'accueil** (R9) : les cartes de statut sont maintenant
+  préfixées « Équipements » — Équipements actifs, Équipements en réserve -
+  mulet, Équipements immobilisés - panne longue, Équipements en revente
+  programmée, Équipements en LOA - LLD — pour bien préciser qu'on ne parle que
+  des équipements du parc.
+
+**Corrigé**
+- **Doublon d'onglet au démarrage** (R8) : la page de lancement ET le filet de
+  sécurité ouvraient chacun un onglet → deux onglets de la BMO. Désormais le
+  filet de sécurité ne se déclenche que si la page de lancement n'a pas pu
+  s'ouvrir (navigateur introuvable, par exemple).
+- **Menus à cocher refermés trop tôt** (R10) : cocher une famille ou une
+  sous-famille refermait immédiatement le panneau (le clic remontait jusqu'à
+  la page). Le panneau reste ouvert pendant la sélection : les sous-familles
+  proposées se réduisent en direct selon les familles cochées. La fermeture se
+  fait au clic en dehors du panneau ou avec la touche Échap.
+
 ## Version 2.0.3 — 09/12/2026 — Export en un bouton, sinistre plus visible, menus à cocher, page de lancement instantanée
 
 **Modifié**

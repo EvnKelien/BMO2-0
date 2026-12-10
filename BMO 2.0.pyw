@@ -21,9 +21,14 @@ JOURNAL = DOSSIER / "journal.txt"
 import webbrowser
 from demarrage import ecrire_page_demarrage
 
+# v2.0.4 (R8) : on mémorise si la page de lancement a bien été ouverte.
+# Si oui, c'est elle qui emmène l'utilisateur vers l'application et le
+# filet de sécurité « ouvrir_navigateur_quand_pret » ne doit PAS se
+# déclencher : sinon deux onglets s'ouvrent (doublon signalé).
 _page = ecrire_page_demarrage()
+PAGE_DEMARRAGE_OUVERTE = False
 if _page:
-    webbrowser.open(_page.as_uri())
+    PAGE_DEMARRAGE_OUVERTE = bool(webbrowser.open(_page.as_uri()))
 
 
 def journal(message):
@@ -86,7 +91,9 @@ try:
     else:
         journal(f"{nb_engins} engins dans le parc.")
     arreter_instance_precedente()
-    threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
+    # R8 : ouvrir un onglet seulement si la page de lancement n'a pas pu.
+    if not PAGE_DEMARRAGE_OUVERTE:
+        threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
     app.run(host="127.0.0.1", port=5000, threaded=True, debug=False)
 except Exception as e:
     journal(f"ERREUR au lancement : {e}")

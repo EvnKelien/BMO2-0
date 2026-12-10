@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titre %}{{ titre }} — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>{{ titre }}</h1>
+  <a class="bouton secondaire" href="{{ url_for('engin_detail', engin_id=engin['ID']) }}">Retour à la fiche</a>
+</div>
+
+<p>Choisissez le type de sinistre à déclarer pour cet équipement.
+Seul l'<strong>incendie</strong> est pris en charge pour le moment ; les
+autres types seront disponibles prochainement.</p>
+
+<div class="carte-identite">
+  <h2>Équipement concerné</h2>
+  <p>
+    <a href="{{ url_for('engin_detail', engin_id=engin['ID']) }}">
+      {{ engin['BMO_MAR'] or 'Équipement' }} {{ engin['BMO_MOD'] or '' }}
+      <span class="badge id-bmo">ID BMO {{ engin['ID']|idbmo }}</span></a>
+    — {{ engin['FAM_LIBELLE'] or '' }}{% if engin['SFA_LIBELLE'] %} / {{ engin['SFA_LIBELLE'] }}{% endif %}
+  </p>
+</div>
+
+<div class="tuiles-sinistre">
+  {% for t in types %}
+    {% if t['TYP_ACTIF'] %}
+    <a class="tuile lien" href="{{ url_for('sinistre_nouveau', bmo=engin['ID'], type=t['TYP_LIBELLE']|lower) }}">
+      <div class="tuile-icone">🔥</div>
+      <div class="tuile-nom">{{ t['TYP_LIBELLE'] }}</div>
+      <div class="tuile-note">Déclarer maintenant</div>
+    </a>
+    {% else %}
+    <div class="tuile grisee" title="Disponible prochainement">
+      <div class="tuile-icone">🔒</div>
+      <div class="tuile-nom">{{ t['TYP_LIBELLE'] }}</div>
+      <div class="tuile-note">Disponible prochainement</div>
+    </div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endblock %}

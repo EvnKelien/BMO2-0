@@ -199,6 +199,14 @@ CREATE TABLE IF NOT EXISTS STATUT_SINISTRE (
     SST_TRI INTEGER
 );
 
+-- v2.0.4 (R6) : types de sinistre. Seul l'incendie est implemente pour
+-- l'instant ; les autres types sont reserves (TYP_ACTIF = 0).
+CREATE TABLE IF NOT EXISTS TYPE_SINISTRE (
+    TYP_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+    TYP_LIBELLE TEXT,
+    TYP_ACTIF INTEGER NOT NULL DEFAULT 1
+);
+
 CREATE TABLE IF NOT EXISTS SINISTRE (
     SIN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
     BMO_ID INTEGER NOT NULL REFERENCES BMO(ID),
@@ -246,6 +254,7 @@ CREATE TABLE IF NOT EXISTS SINISTRE (
     DATX_TEL TEXT,
     DATX_MEL TEXT,
     SIN_STATUT INTEGER REFERENCES STATUT_SINISTRE(SST_ID),
+    SIN_TYPE INTEGER REFERENCES TYPE_SINISTRE(TYP_ID),
     DTIN TEXT,
     LDAP_IN TEXT,
     DTUP TEXT,
@@ -450,8 +459,14 @@ SEEDS = {
                           "(NULL, 'Autre')"],
     "STATUT_SINISTRE": [
             ("(1, 'Déclaré', 1)"),
-            ("(2, 'En cours', 2)"),
+            ("(2, 'Expertise faite', 2)"),
             ("(3, 'Clôturé', 3)"),
+    ],
+    "TYPE_SINISTRE": [
+            ("(1, 'Incendie', 1)"),
+            ("(2, 'Bris machine', 0)"),
+            ("(3, 'Vandalisme', 0)"),
+            ("(4, 'Vol', 0)"),
     ],
     "BAREME": [
             ("(2, '23BR01', 'BROYEUR DE BRANCHES COBRA', 9026, 1)"),
@@ -654,6 +669,20 @@ def dossier_pj():
     return Path(DB_PATH).parent / "pieces_sinistres"
 
 
+def migrer_sinistres(conn):
+    """v2.0.4 : deux adaptations pour les bases creees avant cette version.
+    1) R6 : la colonne SIN_TYPE (type de sinistre) est ajoutee a SINISTRE si
+       elle n'existe pas encore.
+    2) R7 : le statut 2 est renomme 'Expertise faite' (il s'appelait
+       'En cours'). Idempotent : ne renomme que l'ancien libelle."""
+    colonnes = [ligne[1] for ligne in conn.execute("PRAGMA table_info(SINISTRE)")]
+    if colonnes and "SIN_TYPE" not in colonnes:
+        conn.execute("ALTER TABLE SINISTRE ADD COLUMN SIN_TYPE "
+                     "INTEGER REFERENCES TYPE_SINISTRE(TYP_ID)")
+    conn.execute("UPDATE STATUT_SINISTRE SET SST_LIBELLE = 'Expertise faite' "
+                 "WHERE SST_ID = 2 AND SST_LIBELLE = 'En cours'")
+
+
 def migrer_id2(conn):
     """Option A (v2.0.1) : ID2 est toujours l'ID BMO au format 000000.
     Recalcule ID2 partout ou il ne correspond pas exactement a l'ID,
@@ -669,6 +698,7 @@ def init_db():
     migrer_geo_cache(conn)
     migrer_fin_vers_remplacement(conn)
     migrer_id2(conn)
+    migrer_sinistres(conn)
     for index in INDEXES:
         conn.execute(index)
     for table, rows in SEEDS.items():

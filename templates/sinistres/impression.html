@@ -45,6 +45,7 @@
 <table>
   <tbody>
     <tr><th>Date du sinistre</th><td>{{ sinistre['SIN_DATE']|frdate or '—' }}</td></tr>
+    <tr><th>Type de sinistre</th><td>{{ sinistre['SIN_TYPE_LIBELLE'] or 'Incendie' }}</td></tr>
     <tr><th>Heure de départ incendie</th><td>{{ sinistre['SIN_HDEP'] or '—' }}</td></tr>
     <tr><th>Heure incendie maîtrisé</th><td>{{ sinistre['SIN_HMAI'] or '—' }}</td></tr>
     <tr><th>Commune</th><td>{{ sinistre['SIN_COMMUNE'] or '—' }}</td></tr>

@@ -13,8 +13,13 @@ if __name__ == "__main__":
     import webbrowser
     from demarrage import ecrire_page_demarrage
     _page_demarrage = ecrire_page_demarrage()
+    # v2.0.4 (R8) : on mémorise si la page de lancement a bien été ouverte.
+    # Si oui, c'est elle qui emmène l'utilisateur vers l'application et le
+    # filet de sécurité (thread « ouvrir_navigateur_quand_pret ») ne doit PAS
+    # se déclencher : sinon deux onglets s'ouvrent (doublon signalé).
+    PAGE_DEMARRAGE_OUVERTE = False
     if _page_demarrage:
-        webbrowser.open(_page_demarrage.as_uri())
+        PAGE_DEMARRAGE_OUVERTE = bool(webbrowser.open(_page_demarrage.as_uri()))
 
 import csv
 import getpass
@@ -45,7 +50,7 @@ from database import DB_PATH, get_db as ouvrir_connexion
 from database import dossier_pj, init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
-APP_VERSION = "2.0.3"
+APP_VERSION = "2.0.4"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -543,6 +548,8 @@ SELECTS_ENGIN = {
     "intervenants": """SELECT USR_ID, COALESCE(USR_NOM_COMPLET, USR_NOM || ' ' || USR_PRENOM)
                        AS NOM_COMPLET FROM USER ORDER BY USR_NOM""",
     "statuts_sinistres": "SELECT SST_ID, SST_LIBELLE FROM STATUT_SINISTRE ORDER BY SST_TRI",
+    "types_sinistres": """SELECT TYP_ID, TYP_LIBELLE, TYP_ACTIF FROM TYPE_SINISTRE
+                          ORDER BY TYP_ID""",
 }
 
 
@@ -1631,6 +1638,7 @@ SELECT_SINISTRE = """SELECT SINISTRE.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
                             BMO.BMO_LOC, UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE,
                             ATX.ATX_ID AS SIN_ATX_ID,
                             STATUT_SINISTRE.SST_LIBELLE,
+                            TYPE_SINISTRE.TYP_LIBELLE AS SIN_TYPE_LIBELLE,
                             (SELECT COUNT(*) FROM SINISTRE_PJ
                              WHERE SINISTRE_PJ.SIN_ID = SINISTRE.SIN_ID) AS NB_PJ
                      FROM SINISTRE
@@ -1638,7 +1646,9 @@ SELECT_SINISTRE = """SELECT SINISTRE.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
                      LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
                      LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
                      LEFT JOIN STATUT_SINISTRE
-                          ON STATUT_SINISTRE.SST_ID = SINISTRE.SIN_STATUT"""
+                          ON STATUT_SINISTRE.SST_ID = SINISTRE.SIN_STATUT
+                     LEFT JOIN TYPE_SINISTRE
+                          ON TYPE_SINISTRE.TYP_ID = SINISTRE.SIN_TYPE"""
 
 CHAMPS_SINISTRE_TEXTE = (
     "SIN_HDEP", "SIN_HMAI", "SIN_COMMUNE", "SIN_CP", "SIN_FORET", "SIN_GPS",
@@ -1732,6 +1742,23 @@ def sinistre_nouveau():
     if engin is None:
         flash("Le sinistre doit être rattaché à un équipement du parc.", "erreur")
         return redirect(url_for("sinistres"))
+    # R6 (v2.0.4) : le type de sinistre est demandé au début. Seul l'incendie
+    # est pris en charge pour l'instant ; les autres types restent proposés
+    # mais affichés « disponible prochainement » (TYP_ACTIF = 0).
+    type_demande = request.values.get("type", "").strip().lower()
+    type_sinistre = None
+    for t in options("types_sinistres"):
+        if t["TYP_ACTIF"] and t["TYP_LIBELLE"].lower() == type_demande:
+            type_sinistre = t
+            break
+    if type_sinistre is None:
+        if request.method == "POST":
+            flash("Le type de sinistre choisi n'est pas disponible : seul "
+                  "l'incendie est pris en charge pour le moment.", "erreur")
+            return redirect(url_for("sinistre_nouveau", bmo=bmo_id))
+        return render_template("sinistres/choix.html", engin=engin,
+                               types=options("types_sinistres"),
+                               titre="Quel type de sinistre ?")
     if request.method == "POST":
         if not jeton_valide():
             return refuser_double_envoi(url_for("sinistre_nouveau", bmo=bmo_id))
@@ -1741,10 +1768,12 @@ def sinistre_nouveau():
                   "erreur")
             return render_template("sinistres/formulaire.html", sinistre=None,
                                    engin=engin, erreurs=["SIN_DATE"],
+                                   type_sinistre=type_sinistre,
                                    titre="Déclarer un sinistre"), 400
         v = valeurs_sinistre(request.form)
         v["BMO_ID"] = engin["ID"]
         v["SIN_DATE"] = date
+        v["SIN_TYPE"] = type_sinistre["TYP_ID"]
         v["SIN_STATUT"] = SINISTRE_DECLARE
         v["DTIN"] = now()
         v["LDAP_IN"] = ldap_courant()
@@ -1758,7 +1787,8 @@ def sinistre_nouveau():
         return redirect(url_for("sinistre_detail", sin_id=sin_id))
     pre_rempli = {"SIN_CP": engin["BMO_LOC"], "SIN_PROPRIETE": "ONF"}
     return render_template("sinistres/formulaire.html", sinistre=pre_rempli,
-                           engin=engin, erreurs=[], titre="Déclarer un sinistre")
+                           engin=engin, erreurs=[], type_sinistre=type_sinistre,
+                           titre="Déclarer un sinistre")
 
 
 @app.route("/sinistres/<int:sin_id>")
@@ -2011,13 +2041,16 @@ def export(quoi):
         atx = filtre_atx()
         sql = """SELECT SINISTRE.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
                         UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE,
-                        STATUT_SINISTRE.SST_LIBELLE
+                        STATUT_SINISTRE.SST_LIBELLE,
+                        TYPE_SINISTRE.TYP_LIBELLE AS SIN_TYPE_LIBELLE
                  FROM SINISTRE
                  LEFT JOIN BMO ON BMO.ID = SINISTRE.BMO_ID
                  LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
                  LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
                  LEFT JOIN STATUT_SINISTRE
                       ON STATUT_SINISTRE.SST_ID = SINISTRE.SIN_STATUT
+                 LEFT JOIN TYPE_SINISTRE
+                      ON TYPE_SINISTRE.TYP_ID = SINISTRE.SIN_TYPE
                  WHERE 1=1"""
         params = []
         if atx is not None:
@@ -2025,13 +2058,14 @@ def export(quoi):
             params.append(atx)
         sql += " ORDER BY SINISTRE.SIN_DATE DESC, SINISTRE.SIN_ID DESC"
         lignes = [[f"S-{s['SIN_ID']:06d}", s["SIN_DATE"], s["SIN_ID"],
+                   s["SIN_TYPE_LIBELLE"] or "Incendie",
                    s["BMO_MAR"], s["BMO_MOD"], s["BMO_IMMAT"], s["UNI_LIBELLE"],
                    s["ATX_LIBELLE"], s["SIN_COMMUNE"], s["SIN_CP"], s["SIN_FORET"],
                    s["SST_LIBELLE"], s["DTIN"], s["LDAP_IN"],
                    "Oui" if tardif(s) else "Non"]
                   for s in get_db().execute(sql, params).fetchall()]
-        entete = ["N° sinistre", "Date du sinistre", "ID équipement", "Marque",
-                  "Modèle", "Immatriculation", "Unité de Production (UP)",
+        entete = ["N° sinistre", "Date du sinistre", "ID équipement", "Type",
+                  "Marque", "Modèle", "Immatriculation", "Unité de Production (UP)",
                   "Agence (ATX)", "Commune", "Code postal", "Forêt", "Statut",
                   "Date de déclaration", "Déclaré par", "Déclaration tardive"]
     else:
@@ -2110,7 +2144,9 @@ def ouvrir_navigateur_quand_pret():
 if __name__ == "__main__":
     init_db()
     sauvegarde_quotidienne()
-    threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
+    # R8 : ouvrir un onglet seulement si la page de lancement n'a pas pu.
+    if not PAGE_DEMARRAGE_OUVERTE:
+        threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()
     conn = ouvrir_connexion()
     nb_engins = conn.execute("SELECT COUNT(*) FROM BMO").fetchone()[0]
     conn.close()

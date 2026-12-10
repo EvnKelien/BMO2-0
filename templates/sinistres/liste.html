@@ -34,7 +34,7 @@
 {% if sinistres %}
 <table>
   <thead>
-    <tr><th>N°</th><th>Date du sinistre</th><th>Équipement</th><th>Commune</th>
+    <tr><th>N°</th><th>Date du sinistre</th><th>Type</th><th>Équipement</th><th>Commune</th>
         <th>Statut</th><th>Pièces jointes</th><th>Déclaré le</th></tr>
   </thead>
   <tbody>
@@ -42,6 +42,7 @@
     <tr>
       <td><a href="{{ url_for('sinistre_detail', sin_id=s['SIN_ID']) }}">SIN-{{ s['SIN_ID']|idbmo }}</a></td>
       <td>{{ s['SIN_DATE']|frdate }}{% if s|tardif %} <span class="badge orange" title="Document à remplir dans les 24 h de l'incendie">déclaration tardive</span>{% endif %}</td>
+      <td>{{ s['SIN_TYPE_LIBELLE'] or '—' }}</td>
       <td><a href="{{ url_for('engin_detail', engin_id=s['BMO_ID']) }}">{{ s['BMO_MAR'] }} {{ s['BMO_MOD'] }}{% if s['BMO_IMMAT'] %} ({{ s['BMO_IMMAT'] }}){% endif %}</a></td>
       <td>{{ s['SIN_COMMUNE'] or '—' }}</td>
       <td>

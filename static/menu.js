@@ -94,7 +94,15 @@
     for (var i = 0; i < zones.length; i++) {
       brancher_menu_coches(zones[i]);
     }
-    document.addEventListener("click", function () {
+    /* v2.0.4 (R10) : un clic À L'INTÉRIEUR d'un menu déroulant (Export,
+       Familles, Sous-familles) ne referme plus le panneau : le clic d'une
+       case à cocher remontait jusqu'au document et refermait le panneau au
+       premier clic, ce qui empêchait de voir le filtrage à l'œuvre. La
+       fermeture reste déclenchée par un clic en dehors, ou par Échap. */
+    document.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest(".menu-export, .menu-coches")) {
+        return;
+      }
       fermer();
     });
     document.addEventListener("keydown", function (e) {

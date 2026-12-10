@@ -23,6 +23,10 @@
     <div class="libelle">Statut de la déclaration</div>
   </div>
   <div class="carte">
+    <div class="valeur" style="font-size:17px">{{ sinistre['SIN_TYPE_LIBELLE'] or 'Incendie' }}</div>
+    <div class="libelle">Type de sinistre</div>
+  </div>
+  <div class="carte">
     <div class="valeur">{{ sinistre['SIN_DATE']|frdate or '—' }}</div>
     <div class="libelle">Date du sinistre</div>
   </div>

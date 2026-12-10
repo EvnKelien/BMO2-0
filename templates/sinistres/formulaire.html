@@ -41,7 +41,18 @@
 
 <form class="formulaire" method="post">
   <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
+  {% if type_sinistre %}
+  <input type="hidden" name="type" value="{{ type_sinistre['TYP_LIBELLE']|lower }}">
+  {% endif %}
   <h2>Le sinistre</h2>
+  {% if type_sinistre %}
+  <div class="ligne">
+    <div class="champ">
+      <label>Type de sinistre</label>
+      <p class="type-choisi">{{ type_sinistre['TYP_LIBELLE'] }}</p>
+    </div>
+  </div>
+  {% endif %}
   <div class="ligne">
     <label class="obligatoire">Date du sinistre
       <input type="date" name="SIN_DATE" value="{{ sinistre['SIN_DATE'][:10] if sinistre and sinistre['SIN_DATE'] else '' }}" required></label>
