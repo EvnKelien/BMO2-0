@@ -50,7 +50,7 @@ from database import DB_PATH, get_db as ouvrir_connexion
 from database import dossier_pj, init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
-APP_VERSION = "2.0.5"
+APP_VERSION = "2.0.6"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -1214,15 +1214,27 @@ def accueil():
         + condition + " AND strftime('%Y', INT_DATE) = ?",
         params + [datetime.now().strftime("%Y")]).fetchone()[0] or 0
     condition_atx = " WHERE 1=1" + (" AND UNITE.ATX_ID = ?" if atx is not None else "")
-    a_corriger = db.execute(
-        "SELECT COUNT(*) FROM BMO "
+    # v2.0.6 (R12) : comptage des fiches par statut de validation, hors
+    # équipements sortis du parc — sert aux cartes « à corriger » (tous)
+    # et « à valider » (administrateur uniquement).
+    par_validation = {ligne[0]: ligne[1] for ligne in db.execute(
+        "SELECT BMO.VAL_ID, COUNT(*) FROM BMO "
         "LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"
         + condition_atx
-        + " AND BMO.VAL_ID = ?"
         + " AND (BMO.STA_ID IS NULL OR BMO.STA_ID NOT IN"
-        + "     (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))",
-        ([atx] if atx is not None else [])
-        + [VALIDATION_A_CORRIGER, STATUT_SORTIE]).fetchone()[0]
+        + "     (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))"
+        + " GROUP BY BMO.VAL_ID",
+        ([atx] if atx is not None else []) + [STATUT_SORTIE]).fetchall()}
+    a_corriger = par_validation.get(VALIDATION_A_CORRIGER, 0)
+    a_valider = par_validation.get(VALIDATION_A_VALIDER, 0)
+    # Carte « Sinistres déclarés » (admin) : sinistres qui attendent une
+    # action (statut Déclaré), dans le périmètre de visibilité habituel.
+    sinistres_declares = db.execute(
+        """SELECT COUNT(*) FROM SINISTRE
+           LEFT JOIN BMO ON BMO.ID = SINISTRE.BMO_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
+        + condition_atx + " AND SINISTRE.SIN_STATUT = ?",
+        ([atx] if atx is not None else []) + [SINISTRE_DECLARE]).fetchone()[0]
     carte_marqueurs, carte_non_localises, carte_en_cours = donnees_carte(db, atx)
     carte_familles = [
         {"libelle": f["libelle"], "couleur": f["couleur"], "icone": f["icone"]}
@@ -1230,7 +1242,8 @@ def accueil():
     return render_template("dashboard.html", total=total, par_statut=par_statut,
                            par_famille=par_famille, interventions=interventions,
                            releves=releves, cout_annee=cout_annee,
-                           a_corriger=a_corriger,
+                           a_corriger=a_corriger, a_valider=a_valider,
+                           sinistres_declares=sinistres_declares,
                            carte_marqueurs=carte_marqueurs,
                            carte_familles=carte_familles,
                            carte_en_cours=carte_en_cours,

@@ -21,20 +21,32 @@
     <div class="libelle">Équipement{{ 's' if a_corriger > 1 }} à corriger — ouvrez la fiche et suivez les remarques de validation</div>
   </a>
   {% endif %}
+  {% if courant and courant.admin and a_valider %}
+  <a class="carte lien alerte" href="{{ url_for('engins', val=1) }}">
+    <div class="valeur">{{ a_valider }}</div>
+    <div class="libelle">Équipement{{ 's' if a_valider > 1 }} à valider — ouvrez la fiche et validez ou refusez</div>
+  </a>
+  {% endif %}
+  {% if courant and courant.admin and sinistres_declares %}
+  <a class="carte lien alerte" href="{{ url_for('sinistres', statut=1) }}">
+    <div class="valeur">{{ sinistres_declares }}</div>
+    <div class="libelle">Sinistre{{ 's' if sinistres_declares > 1 }} déclaré{{ 's' if sinistres_declares > 1 }} — expertise ou clôture à faire</div>
+  </a>
+  {% endif %}
   <a class="carte totale lien" href="{{ url_for('engins') }}">
     <div class="valeur">{{ total }}</div>
     <div class="libelle">Équipements au parc</div>
   </a>
   {% for ligne in par_statut %}
-  {% set intitules_statut = {1: 'Équipements actifs',
-                             2: 'Équipements en réserve - mulet',
-                             3: 'Équipements immobilisés - panne longue',
-                             4: 'Équipements en revente programmée',
-                             6: 'Équipements en LOA - LLD'} %}
+  {% set intitules_statut = {1: 'Engins actifs',
+                             2: 'Engins en réserve - mulet',
+                             3: 'Engins immobilisés - panne longue',
+                             4: 'Engins en revente programmée',
+                             6: 'Engins en LOA - LLD'} %}
   <a class="carte lien" href="{{ url_for('engins', sta=ligne['ID'] if ligne['ID'] is not none else 0, fam=FAMILLES_SUIVIES) }}">
     <div class="valeur">{{ ligne['n'] }}</div>
     {% set intitule = intitules_statut.get(ligne['ID']) if ligne['ID'] is not none else none %}
-    <div class="libelle">{{ intitule or ('Équipements ' ~ ligne['STA_LIBELLE']|lower if ligne['STA_LIBELLE'] else 'Équipements — statut non renseigné') }}</div>
+    <div class="libelle">{{ intitule or ('Engins ' ~ ligne['STA_LIBELLE']|lower if ligne['STA_LIBELLE'] else 'Engins — statut non renseigné') }}</div>
   </a>
   {% endfor %}
   <div class="carte">

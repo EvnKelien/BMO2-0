@@ -346,6 +346,28 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
 
+## Version 2.0.6 — 11/12/2026 — Cartes « Engins » de l'accueil et 2 cartes pour l'administrateur
+
+**Modifié**
+- **Cartes de statut de l'accueil** : ces cartes ne comptant que les machines
+  des 4 familles suivies (tracteurs, chenillards, engins d'exploitation,
+  pelles), leur intitulé dit maintenant « **Engins** » — Engins actifs, Engins
+  en réserve - mulet, Engins immobilisés - panne longue, Engins en revente
+  programmée, Engins en LOA - LLD. La carte totale « Équipements au parc »
+  (toutes catégories) et la carte « à corriger » ne changent pas.
+
+**Ajouté**
+- **Deux cartes réservées au profil administrateur** sur la page d'accueil,
+  affichées seulement s'il y en a, cliquables vers la liste déjà filtrée :
+  - **Équipements à valider** : fiches au statut de validation « À valider »
+    (hors équipements sortis du parc) — nouvelles fiches ou fiches modifiées
+    qui attendent la validation ; le clic ouvre la liste filtrée « à valider ».
+  - **Sinistres déclarés** : sinistres au statut « Déclaré », c'est-à-dire
+    ceux qui attendent une action (expertise, clôture) ; le clic ouvre la
+    liste des sinistres filtrée sur « Déclaré ».
+- Les non-administrateurs ne voient pas ces deux cartes ; rien ne change pour
+  eux.
+
 ## Version 2.0.5 — 11/12/2026 — Prénoms et noms affichés à la place des identifiants LDAP
 
 **Modifié**
