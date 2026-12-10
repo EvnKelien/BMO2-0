@@ -51,7 +51,7 @@
         {% else %}<span class="badge vert">{{ s['SST_LIBELLE'] }}</span>{% endif %}
       </td>
       <td>{{ s['NB_PJ'] }}</td>
-      <td>{{ s['DTIN'][:10]|frdate if s['DTIN'] else '—' }}{% if s['LDAP_IN'] %} <small>par {{ s['LDAP_IN'] }}</small>{% endif %}</td>
+      <td>{{ s['DTIN'][:10]|frdate if s['DTIN'] else '—' }}{% if s['LDAP_IN'] %} <small>par {{ s['LDAP_IN']|qui }}</small>{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

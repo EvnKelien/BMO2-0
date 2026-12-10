@@ -98,8 +98,8 @@
         <tr><th>Immobilisation</th><td>{{ engin['BMO_IMMO'] or '—' }}</td></tr>
         <tr><th>Ordre interne</th><td>{{ engin['BMO_OI'] or '—' }}</td></tr>
         <tr><th>Observations</th><td>{{ engin['BMO_OBS'] or '—' }}</td></tr>
-        <tr><th>Créé le</th><td>{{ engin['DTIN'] or '—' }}{% if engin['LDAP_IN'] %} par {{ engin['LDAP_IN'] }}{% endif %}</td></tr>
-        <tr><th>Dernière modification</th><td>{{ engin['DTUP'] or '—' }}{% if engin['LDAP_UP'] %} par {{ engin['LDAP_UP'] }}{% endif %}</td></tr>
+        <tr><th>Créé le</th><td>{{ engin['DTIN'] or '—' }}{% if engin['LDAP_IN'] %} par {{ engin['LDAP_IN']|qui }}{% endif %}</td></tr>
+        <tr><th>Dernière modification</th><td>{{ engin['DTUP'] or '—' }}{% if engin['LDAP_UP'] %} par {{ engin['LDAP_UP']|qui }}{% endif %}</td></tr>
       </tbody>
     </table>
 
@@ -134,7 +134,7 @@
           <td>{{ h['HIS_DATE'][:16] }}</td>
           <td>{{ h['LIB_AVANT'] or '—' }}</td>
           <td>{{ h['LIB_APRES'] or '—' }}</td>
-          <td>{{ h['HIS_LDAP'] or '—' }}</td>
+          <td>{{ h['HIS_LDAP']|qui or '—' }}</td>
           <td>{{ h['HIS_COMMENTAIRE'] or '' }}</td>
         </tr>
         {% endfor %}

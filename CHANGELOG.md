@@ -346,6 +346,24 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
 
+## Version 2.0.5 — 11/12/2026 — Prénoms et noms affichés à la place des identifiants LDAP
+
+**Modifié**
+- **Noms des utilisateurs à l'écran** : partout où l'interface affichait un
+  identifiant LDAP (code de connexion type « tc33703 »), elle affiche
+  maintenant le **prénom et le nom** de la personne (recherche dans la table
+  USER, remplie par l'import Excel) : fiche équipement (création, dernière
+  modification, historique des statuts), liste des sinistres (« Déclaré le »),
+  fiche sinistre (déclaration, dernière modification, pièces jointes) et
+  rapport imprimable.
+- **Export CSV des sinistres** : la colonne « Déclaré par » affiche aussi le
+  prénom et le nom.
+- Dans la **base de données**, le LDAP continue d'être enregistré (c'est la
+  valeur fiable pour l'historique et les droits) ; rien à migrer. Si une
+  personne n'a pas de ligne dans la table USER, son code LDAP reste affiché
+  en secours. La page « Utilisateurs » (admins) conserve l'identifiant, qui
+  sert à régler les droits, avec le nom à côté.
+
 ## Version 2.0.4 — 10/12/2026 — Type de sinistre, statut « Expertise faite », un seul onglet au démarrage, cartes de l'accueil, menus à cocher corrigés
 
 **Ajouté**

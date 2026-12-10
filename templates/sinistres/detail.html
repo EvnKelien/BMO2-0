@@ -109,7 +109,7 @@
         <tr>
           <td><a href="{{ url_for('sinistre_pj_telecharger', pj_id=p['PJ_ID']) }}">{{ p['PJ_NOM'] }}</a></td>
           <td>{{ (p['PJ_TAILLE'] / 1024)|round(0)|int }} Ko</td>
-          <td>{{ p['PJ_DATE'][:16] if p['PJ_DATE'] else '—' }}{% if p['PJ_LDAP'] %} <small>par {{ p['PJ_LDAP'] }}</small>{% endif %}</td>
+          <td>{{ p['PJ_DATE'][:16] if p['PJ_DATE'] else '—' }}{% if p['PJ_LDAP'] %} <small>par {{ p['PJ_LDAP']|qui }}</small>{% endif %}</td>
           <td class="actions">
             {% if courant and courant.admin or p['PJ_LDAP'] and p['PJ_LDAP']|upper == courant['login']|upper %}
             <form method="post" action="{{ url_for('sinistre_pj_supprimer', pj_id=p['PJ_ID']) }}"
@@ -156,8 +156,8 @@
     <h2>Suivi</h2>
     <table>
       <tbody>
-        <tr><th style="width:180px">Déclarée le</th><td>{{ sinistre['DTIN'] or '—' }}{% if sinistre['LDAP_IN'] %} par {{ sinistre['LDAP_IN'] }}{% endif %}</td></tr>
-        <tr><th>Dernière modification</th><td>{{ sinistre['DTUP'] or '—' }}{% if sinistre['LDAP_UP'] %} par {{ sinistre['LDAP_UP'] }}{% endif %}</td></tr>
+        <tr><th style="width:180px">Déclarée le</th><td>{{ sinistre['DTIN'] or '—' }}{% if sinistre['LDAP_IN'] %} par {{ sinistre['LDAP_IN']|qui }}{% endif %}</td></tr>
+        <tr><th>Dernière modification</th><td>{{ sinistre['DTUP'] or '—' }}{% if sinistre['LDAP_UP'] %} par {{ sinistre['LDAP_UP']|qui }}{% endif %}</td></tr>
       </tbody>
     </table>
   </div>

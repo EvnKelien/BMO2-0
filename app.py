@@ -50,7 +50,7 @@ from database import DB_PATH, get_db as ouvrir_connexion
 from database import dossier_pj, init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
-APP_VERSION = "2.0.4"
+APP_VERSION = "2.0.5"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -380,6 +380,32 @@ def tardif(sinistre):
     except ValueError:
         return False
     return declare - constate > timedelta(days=1)
+
+
+@app.template_filter("qui")
+def filtre_qui(ldap):
+    """v2.0.5 : affiche « Prénom NOM » au lieu du code LDAP dans l'interface.
+    La recherche dans la table USER est insensible à la casse et mise en
+    cache le temps de la requête (une seule lecture par page). Si
+    l'utilisateur est inconnu (pas de ligne dans USER), le LDAP est
+    conservé : on ne perd jamais l'information."""
+    if not ldap:
+        return ""
+    cache = getattr(g, "noms_utilisateurs", None)
+    if cache is None:
+        cache = g.noms_utilisateurs = {}
+    cle = str(ldap).upper()
+    if cle not in cache:
+        ligne = get_db().execute(
+            """SELECT USR_NOM_COMPLET, USR_PRENOM, USR_NOM FROM USER
+               WHERE UPPER(USR_LDAP) = ?""", (cle,)).fetchone()
+        nom = None
+        if ligne is not None:
+            nom = (ligne["USR_NOM_COMPLET"]
+                   or f"{ligne['USR_PRENOM'] or ''} {ligne['USR_NOM'] or ''}".strip()
+                   or None)
+        cache[cle] = nom or str(ldap)
+    return cache[cle]
 
 
 FICHIER_ICONE = Path(__file__).parent / "icone BMO.ico"
@@ -2061,7 +2087,8 @@ def export(quoi):
                    s["SIN_TYPE_LIBELLE"] or "Incendie",
                    s["BMO_MAR"], s["BMO_MOD"], s["BMO_IMMAT"], s["UNI_LIBELLE"],
                    s["ATX_LIBELLE"], s["SIN_COMMUNE"], s["SIN_CP"], s["SIN_FORET"],
-                   s["SST_LIBELLE"], s["DTIN"], s["LDAP_IN"],
+                   s["SST_LIBELLE"], s["DTIN"],
+                   filtre_qui(s["LDAP_IN"]),
                    "Oui" if tardif(s) else "Non"]
                   for s in get_db().execute(sql, params).fetchall()]
         entete = ["N° sinistre", "Date du sinistre", "ID équipement", "Type",

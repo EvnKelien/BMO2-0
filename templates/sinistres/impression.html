@@ -98,12 +98,12 @@
 <h2>Éléments joints</h2>
 {% if pieces %}
 <ul>
-  {% for p in pieces %}<li>{{ p['PJ_NOM'] }}{% if p['PJ_DATE'] %} ({{ p['PJ_DATE'][:16] }}{% if p['PJ_LDAP'] %}, par {{ p['PJ_LDAP'] }}{% endif %}){% endif %}</li>{% endfor %}
+  {% for p in pieces %}<li>{{ p['PJ_NOM'] }}{% if p['PJ_DATE'] %} ({{ p['PJ_DATE'][:16] }}{% if p['PJ_LDAP'] %}, par {{ p['PJ_LDAP']|qui }}{% endif %}){% endif %}</li>{% endfor %}
 </ul>
 {% else %}<p>—</p>{% endif %}
 
 <h2>Statut de la déclaration</h2>
-<p>{{ sinistre['SST_LIBELLE'] or '—' }} — déclarée le {{ sinistre['DTIN'] or '—' }}{% if sinistre['LDAP_IN'] %} par {{ sinistre['LDAP_IN'] }}{% endif %}.</p>
+<p>{{ sinistre['SST_LIBELLE'] or '—' }} — déclarée le {{ sinistre['DTIN'] or '—' }}{% if sinistre['LDAP_IN'] %} par {{ sinistre['LDAP_IN']|qui }}{% endif %}.</p>
 
 <table class="signature">
   <tr><th>Nom et signature du déclarant</th><th>Date</th></tr>
