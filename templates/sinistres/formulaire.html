@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block titre %}{{ titre }} — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>{{ titre }}</h1>
+  <a class="bouton secondaire" href="{{ url_for('engin_detail', engin_id=engin['ID']) }}">Retour à la fiche</a>
+</div>
+
+<details class="aide-depliable">
+  <summary>Protocole à suivre en cas d'incendie sur engin en forêt (7 étapes)</summary>
+  <ol>
+    <li>Après que l'incendie est maîtrisé et qu'il n'y a plus de risque de reprise de feu, intervenir avec une bâche plastique pour protéger l'épave des intempéries, afin de tenir compte des délais entre la réception de la déclaration du sinistre par le terrain et la visite de l'expert, et d'éviter toute dégradation pouvant entraîner la perte d'indices.</li>
+    <li>Prendre les mesures sur le terrain pouvant interdire l'approche du sinistre afin d'éviter toute visite inopportune pouvant faire obstacle à l'expertise en endommageant des indices (mise en place de rubalise sur le périmètre de l'incendie avec panneau interdisant l'accès).</li>
+    <li>Tout déplacement du matériel endommagé est interdit, sauf demande écrite (courrier ou mail) de l'assureur ou de l'expert désigné par l'assureur. Exception faites de la puissance publique (police, gendarmerie).</li>
+    <li>Si le matériel appartient à l'ONF (non assuré incendie) : transmettre les informations aux services ONF à l'aide du rapport d'incendie type. Si le matériel est en location (assuré ou non par le loueur, selon le contrat) : prévenir immédiatement ce dernier et convenir avec lui de la suite à donner (déplacement interdit sauf demande écrite du loueur, exception faite de la puissance publique : maire, gendarmerie, police).</li>
+    <li>Matériel ONF : dans les 2 mois qui suivent l'incendie, rapatrier ou faire rapatrier le matériel concerné sur un site ONF aux frais de l'Établissement (facture externe et saisir les dépenses dans le chantier Teck / OI concerné). Nettoyer la place de l'incendie de toutes traces éventuelles de pollution, déchets et résidus ; récupérer les matériels récupérables et faire traiter l'épave par un site de retraitement agréé. Aucun matériel ONF ne doit rester en place au-delà d'un mois sur site (image dégradante pour l'Établissement).</li>
+    <li>Matériel en location : dans le mois qui suit l'incendie, faire rapatrier le matériel sur un site convenu avec le loueur. Nettoyer la place de l'incendie de toutes traces éventuelles de pollution, déchets et résidus. Aucun matériel ne doit rester en place au-delà de 2 mois sur site.</li>
+    <li>À l'aide de la fiche (rapport d'incendie type), saisir les informations des circonstances de l'incendie — c'est le formulaire ci-dessous. Le document est à remplir dans les 24 h de l'incendie.</li>
+  </ol>
+</details>
+
+<div class="carte-identite">
+  <h2>Équipement concerné</h2>
+  <p>
+    <a href="{{ url_for('engin_detail', engin_id=engin['ID']) }}">
+      {{ engin['BMO_MAR'] or 'Équipement' }} {{ engin['BMO_MOD'] or '' }}
+      <span class="badge id-bmo">ID BMO {{ engin['ID']|idbmo }}</span></a>
+    — {{ engin['FAM_LIBELLE'] or '' }}{% if engin['SFA_LIBELLE'] %} / {{ engin['SFA_LIBELLE'] }}{% endif %}
+  </p>
+  <table>
+    <tbody>
+      <tr><th>Unité de Production (UP)</th><td>{{ engin['UNI_LIBELLE'] or '—' }}</td></tr>
+      <tr><th>Agence (ATX)</th><td>{{ engin['ATX_LIBELLE'] or '—' }}</td></tr>
+      <tr><th>N° de série</th><td>{{ engin['BMO_SERIE'] or '—' }}</td></tr>
+      <tr><th>Immatriculation</th><td>{{ engin['BMO_IMMAT'] or '—' }}</td></tr>
+      <tr><th>Blindage</th><td>{{ engin['BMO_BLINDAGE'] or '—' }}</td></tr>
+      <tr><th>Date de mise en service</th><td>{{ engin['BMO_DATEHA']|frdate if engin['BMO_DATEHA'] else '—' }}</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<form class="formulaire" method="post">
+  <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
+  <h2>Le sinistre</h2>
+  <div class="ligne">
+    <label class="obligatoire">Date du sinistre
+      <input type="date" name="SIN_DATE" value="{{ sinistre['SIN_DATE'][:10] if sinistre and sinistre['SIN_DATE'] else '' }}" required></label>
+    <label>Heure de départ de l'incendie
+      <input type="time" name="SIN_HDEP" value="{{ sinistre['SIN_HDEP'] or '' if sinistre else '' }}"></label>
+    <label>Heure incendie maîtrisé
+      <input type="time" name="SIN_HMAI" value="{{ sinistre['SIN_HMAI'] or '' if sinistre else '' }}"></label>
+    <label>Commune <input type="text" name="SIN_COMMUNE" value="{{ sinistre['SIN_COMMUNE'] or '' if sinistre else '' }}"></label>
+    <label>Localisation (CP) <input type="text" name="SIN_CP" value="{{ sinistre['SIN_CP'] or '' if sinistre else '' }}"></label>
+    <label>Forêt de... <input type="text" name="SIN_FORET" value="{{ sinistre['SIN_FORET'] or '' if sinistre else '' }}"></label>
+    <label>Coordonnées GPS <input type="text" name="SIN_GPS" placeholder="Ex. : 45.1234, 0.5678" value="{{ sinistre['SIN_GPS'] or '' if sinistre else '' }}"></label>
+    <label>Matériel attelé <input type="text" name="SIN_ATTELE" placeholder="Modèle / type de l'outil attelé" value="{{ sinistre['SIN_ATTELE'] or '' if sinistre else '' }}"></label>
+    <label>Propriété du matériel
+      <select name="SIN_PROPRIETE">
+        {% for p in ['ONF', 'Location'] %}
+        <option value="{{ p }}" {% if sinistre and sinistre['SIN_PROPRIETE'] == p %}selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+      </select></label>
+  </div>
+
+  <h2>Intervenants</h2>
+  <div class="ligne">
+    <label class="coche pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px"><input type="checkbox" name="INT_ONF" value="1" style="width:auto" {% if sinistre and sinistre['INT_ONF'] %}checked{% endif %}> Personnels ONF</label>
+    <label class="coche pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px"><input type="checkbox" name="INT_POMPIERS" value="1" style="width:auto" {% if sinistre and sinistre['INT_POMPIERS'] %}checked{% endif %}> Pompiers</label>
+    <label class="coche pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px"><input type="checkbox" name="INT_GENDARMERIE" value="1" style="width:auto" {% if sinistre and sinistre['INT_GENDARMERIE'] %}checked{% endif %}> Gendarmerie</label>
+    <label>Brigade <input type="text" name="SIN_BRIGADE" value="{{ sinistre['SIN_BRIGADE'] or '' if sinistre else '' }}"></label>
+  </div>
+
+  <h2>Déroulé de l'incendie</h2>
+  <div class="ligne">
+    <label class="pleine">Derniers entretiens réalisés sur l'engin (où, quoi, comment...)
+      <textarea name="SIN_ENTRETIENS" rows="3">{{ sinistre['SIN_ENTRETIENS'] or '' if sinistre else '' }}</textarea></label>
+    <label class="pleine">Travaux réalisés (fiche de chantier, travaux demandés...)
+      <textarea name="SIN_TRAVAUX" rows="3">{{ sinistre['SIN_TRAVAUX'] or '' if sinistre else '' }}</textarea></label>
+    <label class="pleine">Circonstances du départ de feu
+      <textarea name="SIN_CIRCONSTANCES" rows="3">{{ sinistre['SIN_CIRCONSTANCES'] or '' if sinistre else '' }}</textarea></label>
+    <label class="pleine">Conduite tenue (actions détaillées réalisées par le/les personnels présents)
+      <textarea name="SIN_CONDUITE" rows="3">{{ sinistre['SIN_CONDUITE'] or '' if sinistre else '' }}</textarea></label>
+    <label class="pleine">Dégâts apparents
+      <textarea name="SIN_DEGATS" rows="3">{{ sinistre['SIN_DEGATS'] or '' if sinistre else '' }}</textarea></label>
+    <label class="pleine">Topographie du terrain et aperçu de la végétation
+      <textarea name="SIN_TOPO" rows="3">{{ sinistre['SIN_TOPO'] or '' if sinistre else '' }}</textarea></label>
+  </div>
+
+  <h2>Chauffeur et personnels concernés</h2>
+  <div class="ligne">
+    <label>Nom <input type="text" name="CH_NOM" value="{{ sinistre['CH_NOM'] or '' if sinistre else '' }}"></label>
+    <label>Prénom <input type="text" name="CH_PRENOM" value="{{ sinistre['CH_PRENOM'] or '' if sinistre else '' }}"></label>
+    <label>Fonction <input type="text" name="CH_FONCTION" value="{{ sinistre['CH_FONCTION'] or '' if sinistre else '' }}"></label>
+    <label>Tél <input type="text" name="CH_TEL" value="{{ sinistre['CH_TEL'] or '' if sinistre else '' }}"></label>
+    <label class="coche pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px"><input type="checkbox" name="CH_BLESSE" value="1" style="width:auto" {% if sinistre and sinistre['CH_BLESSE'] %}checked{% endif %}> Blessé</label>
+    <label class="coche pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px"><input type="checkbox" name="CH_HOSPITALISE" value="1" style="width:auto" {% if sinistre and sinistre['CH_HOSPITALISE'] %}checked{% endif %}> Hospitalisé</label>
+    <label class="coche pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px"><input type="checkbox" name="CH_CHOQUE" value="1" style="width:auto" {% if sinistre and sinistre['CH_CHOQUE'] %}checked{% endif %}> Choqué</label>
+    <label class="coche pleine" style="display:flex; flex-direction:row; align-items:center; gap:8px"><input type="checkbox" name="CH_AUTRE" value="1" style="width:auto" {% if sinistre and sinistre['CH_AUTRE'] %}checked{% endif %}> Autre</label>
+    <label class="pleine">Description succincte des blessures
+      <textarea name="CH_BLESSURES" rows="2">{{ sinistre['CH_BLESSURES'] or '' if sinistre else '' }}</textarea></label>
+    <label>Permis <input type="text" name="CH_PERMIS" value="{{ sinistre['CH_PERMIS'] or '' if sinistre else '' }}"></label>
+    <label>CACES <input type="text" name="CH_CACES" value="{{ sinistre['CH_CACES'] or '' if sinistre else '' }}"></label>
+    <label>Autorisation de conduite ONF <input type="text" name="CH_AUTORISATION" value="{{ sinistre['CH_AUTORISATION'] or '' if sinistre else '' }}"></label>
+  </div>
+
+  <h2>Encadrement</h2>
+  <div class="ligne">
+    <label>Chef de projet ATX (CDTx) — Nom <input type="text" name="CDTX_NOM" value="{{ sinistre['CDTX_NOM'] or '' if sinistre else '' }}"></label>
+    <label>Prénom <input type="text" name="CDTX_PRENOM" value="{{ sinistre['CDTX_PRENOM'] or '' if sinistre else '' }}"></label>
+    <label>Tél <input type="text" name="CDTX_TEL" value="{{ sinistre['CDTX_TEL'] or '' if sinistre else '' }}"></label>
+    <label>Mel <input type="text" name="CDTX_MEL" value="{{ sinistre['CDTX_MEL'] or '' if sinistre else '' }}"></label>
+    <label>Responsable UP (RUP) — Nom <input type="text" name="RUP_NOM" value="{{ sinistre['RUP_NOM'] or '' if sinistre else '' }}"></label>
+    <label>Prénom <input type="text" name="RUP_PRENOM" value="{{ sinistre['RUP_PRENOM'] or '' if sinistre else '' }}"></label>
+    <label>Tél <input type="text" name="RUP_TEL" value="{{ sinistre['RUP_TEL'] or '' if sinistre else '' }}"></label>
+    <label>Mel <input type="text" name="RUP_MEL" value="{{ sinistre['RUP_MEL'] or '' if sinistre else '' }}"></label>
+    <label>DATX — Nom <input type="text" name="DATX_NOM" value="{{ sinistre['DATX_NOM'] or '' if sinistre else '' }}"></label>
+    <label>Prénom <input type="text" name="DATX_PRENOM" value="{{ sinistre['DATX_PRENOM'] or '' if sinistre else '' }}"></label>
+    <label>Tél <input type="text" name="DATX_TEL" value="{{ sinistre['DATX_TEL'] or '' if sinistre else '' }}"></label>
+    <label>Mel <input type="text" name="DATX_MEL" value="{{ sinistre['DATX_MEL'] or '' if sinistre else '' }}"></label>
+  </div>
+
+  <button class="bouton" type="submit">Enregistrer la déclaration</button>
+</form>
+{% endblock %}

@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block titre %}Sinistre SIN-{{ sinistre['SIN_ID']|idbmo }} — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>Sinistre <span class="badge id-bmo">SIN-{{ sinistre['SIN_ID']|idbmo }}</span>
+    {% if sinistre|tardif %}<span class="badge orange" title="Document à remplir dans les 24 h de l'incendie">déclaration tardive</span>{% endif %}</h1>
+  <div>
+    <a class="bouton secondaire" href="{{ url_for('sinistre_impression', sin_id=sinistre['SIN_ID']) }}" target="_blank">Imprimer le rapport</a>
+    {% if modifiable %}
+    <a class="bouton secondaire" href="{{ url_for('sinistre_modifier', sin_id=sinistre['SIN_ID']) }}">✎ Modifier la déclaration</a>
+    {% endif %}
+    <a class="bouton secondaire" href="{{ url_for('engin_detail', engin_id=sinistre['BMO_ID']) }}">Fiche équipement</a>
+  </div>
+</div>
+
+<div class="cartes">
+  <div class="carte">
+    <div class="valeur" style="font-size:17px">
+      {% if sinistre['SIN_STATUT'] == 1 %}<span class="badge orange">{{ sinistre['SST_LIBELLE'] }}</span>
+      {% elif sinistre['SIN_STATUT'] == 2 %}<span class="badge bleu">{{ sinistre['SST_LIBELLE'] }}</span>
+      {% else %}<span class="badge vert">{{ sinistre['SST_LIBELLE'] }}</span>{% endif %}
+    </div>
+    <div class="libelle">Statut de la déclaration</div>
+  </div>
+  <div class="carte">
+    <div class="valeur">{{ sinistre['SIN_DATE']|frdate or '—' }}</div>
+    <div class="libelle">Date du sinistre</div>
+  </div>
+  <div class="carte">
+    <div class="valeur">{{ pieces|length }}</div>
+    <div class="libelle">Pièces jointes</div>
+  </div>
+  <div class="carte">
+    <div class="valeur" style="font-size:15px">
+      <a href="{{ url_for('engin_detail', engin_id=sinistre['BMO_ID']) }}">{{ sinistre['BMO_MAR'] or 'Équipement' }} {{ sinistre['BMO_MOD'] or '' }}</a>
+      <span class="badge id-bmo">ID BMO {{ sinistre['BMO_ID']|idbmo }}</span>
+    </div>
+    <div class="libelle">Équipement concerné</div>
+  </div>
+</div>
+
+<div class="grille">
+  <div>
+    <h2>Rapport d'incendie</h2>
+    <table>
+      <tbody>
+        <tr><th style="width:220px">Date du sinistre</th><td>{{ sinistre['SIN_DATE']|frdate or '—' }}{% if sinistre|tardif %} <span class="badge orange">déclaration tardive</span>{% endif %}</td></tr>
+        <tr><th>Heure de départ / heure maîtrisé</th><td>{{ sinistre['SIN_HDEP'] or '—' }} / {{ sinistre['SIN_HMAI'] or '—' }}</td></tr>
+        <tr><th>Commune / Code postal</th><td>{{ sinistre['SIN_COMMUNE'] or '—' }} / {{ sinistre['SIN_CP'] or '—' }}</td></tr>
+        <tr><th>Forêt</th><td>{{ sinistre['SIN_FORET'] or '—' }}</td></tr>
+        <tr><th>Coordonnées GPS</th><td>{{ sinistre['SIN_GPS'] or '—' }}</td></tr>
+        <tr><th>Propriété du matériel</th><td>{{ sinistre['SIN_PROPRIETE'] or '—' }}</td></tr>
+        <tr><th>Matériel attelé</th><td>{{ sinistre['SIN_ATTELE'] or '—' }}</td></tr>
+        <tr><th>Intervenants</th><td>
+          {% set inter = [] %}
+          {% if sinistre['INT_ONF'] %}{% if inter.append('Personnels ONF') %}{% endif %}{% endif %}
+          {% if sinistre['INT_POMPIERS'] %}{% if inter.append('Pompiers') %}{% endif %}{% endif %}
+          {% if sinistre['INT_GENDARMERIE'] %}{% if inter.append('Gendarmerie') %}{% endif %}{% endif %}
+          {{ inter|join(', ') or '—' }}{% if sinistre['SIN_BRIGADE'] %} (brigade : {{ sinistre['SIN_BRIGADE'] }}){% endif %}
+        </td></tr>
+        <tr><th>Derniers entretiens réalisés</th><td>{{ sinistre['SIN_ENTRETIENS'] or '—' }}</td></tr>
+        <tr><th>Travaux réalisés</th><td>{{ sinistre['SIN_TRAVAUX'] or '—' }}</td></tr>
+        <tr><th>Circonstances du départ de feu</th><td>{{ sinistre['SIN_CIRCONSTANCES'] or '—' }}</td></tr>
+        <tr><th>Conduite tenue</th><td>{{ sinistre['SIN_CONDUITE'] or '—' }}</td></tr>
+        <tr><th>Dégâts apparents</th><td>{{ sinistre['SIN_DEGATS'] or '—' }}</td></tr>
+        <tr><th>Topographie du terrain et végétation</th><td>{{ sinistre['SIN_TOPO'] or '—' }}</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Chauffeur et personnels concernés</h2>
+    <table>
+      <tbody>
+        <tr><th style="width:220px">Nom / Prénom</th><td>{{ sinistre['CH_NOM'] or '—' }} {{ sinistre['CH_PRENOM'] or '' }}</td></tr>
+        <tr><th>Fonction / Tél</th><td>{{ sinistre['CH_FONCTION'] or '—' }} / {{ sinistre['CH_TEL'] or '—' }}</td></tr>
+        <tr><th>État</th><td>
+          {% set etats_ch = [] %}
+          {% if sinistre['CH_BLESSE'] %}{% if etats_ch.append('Blessé') %}{% endif %}{% endif %}
+          {% if sinistre['CH_HOSPITALISE'] %}{% if etats_ch.append('Hospitalisé') %}{% endif %}{% endif %}
+          {% if sinistre['CH_CHOQUE'] %}{% if etats_ch.append('Choqué') %}{% endif %}{% endif %}
+          {% if sinistre['CH_AUTRE'] %}{% if etats_ch.append('Autre') %}{% endif %}{% endif %}
+          {{ etats_ch|join(', ') or '—' }}</td></tr>
+        <tr><th>Blessures</th><td>{{ sinistre['CH_BLESSURES'] or '—' }}</td></tr>
+        <tr><th>Permis / CACES / Autorisation ONF</th><td>{{ sinistre['CH_PERMIS'] or '—' }} / {{ sinistre['CH_CACES'] or '—' }} / {{ sinistre['CH_AUTORISATION'] or '—' }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div>
+    <h2>Encadrement</h2>
+    <table>
+      <thead><tr><th>Rôle</th><th>Nom / Prénom</th><th>Tél</th><th>Mel</th></tr></thead>
+      <tbody>
+        <tr><td>CDTx</td><td>{{ sinistre['CDTX_NOM'] or '—' }} {{ sinistre['CDTX_PRENOM'] or '' }}</td><td>{{ sinistre['CDTX_TEL'] or '—' }}</td><td>{{ sinistre['CDTX_MEL'] or '—' }}</td></tr>
+        <tr><td>RUP</td><td>{{ sinistre['RUP_NOM'] or '—' }} {{ sinistre['RUP_PRENOM'] or '' }}</td><td>{{ sinistre['RUP_TEL'] or '—' }}</td><td>{{ sinistre['RUP_MEL'] or '—' }}</td></tr>
+        <tr><td>DATX</td><td>{{ sinistre['DATX_NOM'] or '—' }} {{ sinistre['DATX_PRENOM'] or '' }}</td><td>{{ sinistre['DATX_TEL'] or '—' }}</td><td>{{ sinistre['DATX_MEL'] or '—' }}</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Pièces jointes</h2>
+    {% if pieces %}
+    <table>
+      <thead><tr><th>Fichier</th><th>Taille</th><th>Déposée le</th><th></th></tr></thead>
+      <tbody>
+        {% for p in pieces %}
+        <tr>
+          <td><a href="{{ url_for('sinistre_pj_telecharger', pj_id=p['PJ_ID']) }}">{{ p['PJ_NOM'] }}</a></td>
+          <td>{{ (p['PJ_TAILLE'] / 1024)|round(0)|int }} Ko</td>
+          <td>{{ p['PJ_DATE'][:16] if p['PJ_DATE'] else '—' }}{% if p['PJ_LDAP'] %} <small>par {{ p['PJ_LDAP'] }}</small>{% endif %}</td>
+          <td class="actions">
+            {% if courant and courant.admin or p['PJ_LDAP'] and p['PJ_LDAP']|upper == courant['login']|upper %}
+            <form method="post" action="{{ url_for('sinistre_pj_supprimer', pj_id=p['PJ_ID']) }}"
+                  onsubmit="return confirm('Supprimer cette pièce jointe ?');">
+              <button class="bouton mini danger" type="submit">✕</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Aucune pièce jointe (photos de l'engin et du lieu, témoignages, procès-verbal...).</p>{% endif %}
+
+    {% if modifiable %}
+    <form class="formulaire" method="post" enctype="multipart/form-data"
+          action="{{ url_for('sinistre_pj_ajouter', sin_id=sinistre['SIN_ID']) }}">
+      <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
+      <div class="ligne">
+        <label class="pleine">Ajouter une pièce jointe (photo, PDF, document Office — 10 Mo max)
+          <input type="file" name="fichier" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.msg" required></label>
+      </div>
+      <button class="bouton" type="submit">Joindre le fichier</button>
+    </form>
+    {% endif %}
+
+    {% if courant and courant.admin %}
+    <h2>Changer le statut (admin)</h2>
+    <form class="formulaire" method="post" action="{{ url_for('sinistre_statut', sin_id=sinistre['SIN_ID']) }}">
+      <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
+      <div class="ligne">
+        <label>Nouveau statut
+          <select name="SIN_STATUT">
+            {% for s in statuts_sinistres() %}
+            <option value="{{ s['SST_ID'] }}" {% if sinistre['SIN_STATUT'] == s['SST_ID'] %}selected{% endif %}>{{ s['SST_LIBELLE'] }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <button class="bouton" type="submit">Mettre à jour le statut</button>
+    </form>
+    {% endif %}
+
+    <h2>Suivi</h2>
+    <table>
+      <tbody>
+        <tr><th style="width:180px">Déclarée le</th><td>{{ sinistre['DTIN'] or '—' }}{% if sinistre['LDAP_IN'] %} par {{ sinistre['LDAP_IN'] }}{% endif %}</td></tr>
+        <tr><th>Dernière modification</th><td>{{ sinistre['DTUP'] or '—' }}{% if sinistre['LDAP_UP'] %} par {{ sinistre['LDAP_UP'] }}{% endif %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

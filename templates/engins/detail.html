@@ -2,15 +2,15 @@
 {% block titre %}{{ engin['BMO_MAR'] }} {{ engin['BMO_MOD'] }} — BMO 2.0{% endblock %}
 {% block contenu %}
 <div class="entete-page">
-  <h1>{{ engin['BMO_MAR'] or 'Engin' }} {{ engin['BMO_MOD'] or '' }}
-    <span class="badge id-bmo" title="Identifiant unique de l'engin (ID BMO)">ID BMO {{ engin['ID']|idbmo }}</span></h1>
+  <h1>{{ engin['BMO_MAR'] or 'Équipement' }} {{ engin['BMO_MOD'] or '' }}
+    <span class="badge id-bmo" title="Identifiant unique de l'équipement (ID BMO)">ID BMO {{ engin['ID']|idbmo }}</span></h1>
   <div>
     {% if not verrouillee %}
     <a class="bouton secondaire" href="{{ url_for('engin_modifier', engin_id=engin['ID']) }}">✎ Modifier la fiche</a>
     {% endif %}
     {% if courant and courant.admin %}
     <form method="post" action="{{ url_for('engin_supprimer', engin_id=engin['ID']) }}"
-          onsubmit="return confirm('Supprimer cet engin et tout son historique ?');">
+          onsubmit="return confirm('Supprimer cet équipement et tout son historique ?');">
       <button class="bouton danger" type="submit">Supprimer</button>
     </form>
     {% endif %}
@@ -52,7 +52,7 @@
 
 {% if verrouillee %}
 <div class="bandeau-alerte">
-  <strong>Engin sorti du parc : fiche modifiable par l'administrateur seulement.</strong>
+  <strong>Équipement sorti du parc : fiche modifiable par l'administrateur seulement.</strong>
   La consultation reste possible (données, relevés, interventions, historique).
 </div>
 {% endif %}
@@ -71,7 +71,7 @@
 
 <div class="grille">
   <div>
-    <h2>Fiche de l'engin</h2>
+    <h2>Fiche de l'équipement</h2>
     <table>
       <tbody>
         <tr><th style="width:200px">Famille / Sous-famille</th><td>{{ engin['FAM_LIBELLE'] or '—' }} / {{ engin['SFA_LIBELLE'] or '—' }}</td></tr>
@@ -163,7 +163,7 @@
         {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="rien">Aucune intervention enregistrée pour cet engin.</p>{% endif %}
+    {% else %}<p class="rien">Aucune intervention enregistrée pour cet équipement.</p>{% endif %}
 
     {% if not verrouillee %}
     <h2>Ajouter une intervention</h2>
@@ -190,6 +190,26 @@
       </div>
       <button class="bouton" type="submit">Enregistrer l'intervention</button>
     </form>
+    {% endif %}
+
+    <h2>Sinistres</h2>
+    {% if sinistres_engin %}
+    <table>
+      <thead><tr><th>N°</th><th>Date</th><th>Statut</th><th>Pièces jointes</th></tr></thead>
+      <tbody>
+        {% for s in sinistres_engin %}
+        <tr>
+          <td><a href="{{ url_for('sinistre_detail', sin_id=s['SIN_ID']) }}">SIN-{{ s['SIN_ID']|idbmo }}</a></td>
+          <td>{{ s['SIN_DATE']|frdate }}{% if s|tardif %} <span class="badge orange" title="Document à remplir dans les 24 h de l'incendie">déclaration tardive</span>{% endif %}</td>
+          <td>{{ s['SST_LIBELLE'] or '—' }}</td>
+          <td>{{ s['NB_PJ'] if s['NB_PJ'] is defined else 0 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rien">Aucun sinistre déclaré pour cet équipement.</p>{% endif %}
+    {% if not verrouillee %}
+    <p><a class="bouton secondaire" href="{{ url_for('sinistre_nouveau', bmo=engin['ID']) }}">Déclarer un sinistre pour cet équipement</a></p>
     {% endif %}
 
     <h2>Relevés de compteur horaire</h2>

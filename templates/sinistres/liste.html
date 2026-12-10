@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block titre %}Sinistres — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>Sinistres ({{ sinistres|length }})</h1>
+  <a class="bouton" href="{{ url_for('engins') }}" title="La déclaration se fait depuis la fiche d'un équipement du parc">+ Déclarer un sinistre</a>
+</div>
+
+<form class="barre-filtres" method="get">
+  <div class="champ" style="flex:2">
+    <label for="bmo">Équipement (ID BMO, marque, immat...)</label>
+    <input type="text" id="bmo" name="bmo" value="{{ filtres.bmo }}">
+  </div>
+  <div class="champ">
+    <label for="du">Du</label>
+    <input type="date" id="du" name="du" value="{{ filtres.du }}">
+  </div>
+  <div class="champ">
+    <label for="au">Au</label>
+    <input type="date" id="au" name="au" value="{{ filtres.au }}">
+  </div>
+  <div class="champ">
+    <label for="statut">Statut</label>
+    <select id="statut" name="statut">
+      <option value="">Tous</option>
+      {% for s in statuts_sinistres() %}
+      <option value="{{ s['SST_ID'] }}" {% if filtres.statut == s['SST_ID']|string %}selected{% endif %}>{{ s['SST_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="bouton" type="submit">Filtrer</button>
+  <a class="bouton secondaire" href="{{ url_for('sinistres') }}">Réinitialiser</a>
+</form>
+
+{% if sinistres %}
+<table>
+  <thead>
+    <tr><th>N°</th><th>Date du sinistre</th><th>Équipement</th><th>Commune</th>
+        <th>Statut</th><th>Pièces jointes</th><th>Déclaré le</th></tr>
+  </thead>
+  <tbody>
+    {% for s in sinistres %}
+    <tr>
+      <td><a href="{{ url_for('sinistre_detail', sin_id=s['SIN_ID']) }}">SIN-{{ s['SIN_ID']|idbmo }}</a></td>
+      <td>{{ s['SIN_DATE']|frdate }}{% if s|tardif %} <span class="badge orange" title="Document à remplir dans les 24 h de l'incendie">déclaration tardive</span>{% endif %}</td>
+      <td><a href="{{ url_for('engin_detail', engin_id=s['BMO_ID']) }}">{{ s['BMO_MAR'] }} {{ s['BMO_MOD'] }}{% if s['BMO_IMMAT'] %} ({{ s['BMO_IMMAT'] }}){% endif %}</a></td>
+      <td>{{ s['SIN_COMMUNE'] or '—' }}</td>
+      <td>
+        {% if s['SIN_STATUT'] == 1 %}<span class="badge orange">{{ s['SST_LIBELLE'] }}</span>
+        {% elif s['SIN_STATUT'] == 2 %}<span class="badge bleu">{{ s['SST_LIBELLE'] }}</span>
+        {% else %}<span class="badge vert">{{ s['SST_LIBELLE'] }}</span>{% endif %}
+      </td>
+      <td>{{ s['NB_PJ'] }}</td>
+      <td>{{ s['DTIN'][:10]|frdate if s['DTIN'] else '—' }}{% if s['LDAP_IN'] %} <small>par {{ s['LDAP_IN'] }}</small>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="rien">Aucun sinistre déclaré. Pour déclarer un sinistre, ouvrez la fiche de l'équipement concerné puis cliquez sur « Déclarer un sinistre ».</p>
+{% endif %}
+{% endblock %}

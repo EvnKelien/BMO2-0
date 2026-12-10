@@ -346,6 +346,41 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
 
+## Version 2.0.2 — 09/12/2026 — Vocabulaire « équipements », page de lancement, cartes 4 familles, recherche multi-familles, module sinistre incendie
+
+**Ajouté**
+- **Module de déclaration de sinistre (incendie sur équipement en forêt)**, repris
+  de la « Fiche protocole incendie 2021 » :
+  - le sinistre est toujours rattaché à un équipement du parc ; tout utilisateur
+    peut déclarer, la clôture (Déclaré → En cours → Clôturé) est réservée à l'admin ;
+  - pièces jointes (photos, PDF, documents Office, 10 Mo max par fichier) stockées
+    dans `pieces_sinistres/` à côté de la base, sur le partage ;
+  - protocole 7 étapes en aide dépliable dans le formulaire de déclaration ;
+  - badge « déclaration tardive » si la déclaration est faite plus de 24 h après
+    le sinistre ; numérotation affichée SIN-000001 ;
+  - bouton « Imprimer le rapport » : rapport d'incendie imprimable reprenant
+    toutes les cases de la fiche ;
+  - pré-remplissage depuis la fiche équipement (ATX, UP, marque, modèle, n° série,
+    immatriculation, blindage, date de mise en service) ;
+  - visibilité ATX (chaque utilisateur ne voit que les sinistres de son ATX) ;
+  - export CSV « Sinistres » dans la barre du haut ;
+  - menu « Sinistres » visible de tous et section « Sinistres » sur la fiche équipement.
+- Page de lancement : au double-clic, une page s'ouvre immédiatement (logo BMO,
+  icône animée) pendant la préparation de la base (~20 s possibles sur le réseau) ;
+  le navigateur bascule tout seul sur l'application dès qu'elle est prête.
+- Nouvelle table `SINISTRE` (+ `SINISTRE_PJ` et référentiel `STATUT_SINISTRE`),
+  créée automatiquement à la première ouverture : aucune manipulation à faire.
+
+**Modifié**
+- Vocabulaire : menus et en-têtes parlent d'« équipements » plutôt que d'« engins »
+  (l'ID BMO, les libellés de familles en base et les adresses internes sont inchangés).
+- Cartes de statut de l'accueil : seuls les équipements actifs des 4 familles suivies
+  (Tracteurs, Chenillards, Engins d'exploitation, Pelles) sont comptés ; la carte
+  totale « Équipements au parc » reste toutes catégories ; la carte « à corriger »
+  est inchangée. Les cartes de statut pointent vers la liste filtrée sur la famille.
+- Page Équipements : recherche multi-familles par cases à cocher (aucune coche =
+  toutes les familles) ; le filtre sous-famille suit les familles cochées.
+
 ## Version 2.0.1 — 09/12/2026 — Conformité carte OSM, ID BMO visible, ID2 automatique, en-tête collant
 
 **Ajouté**

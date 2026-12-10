@@ -1,8 +1,9 @@
-"""BMO 2.0 — application web locale de gestion du parc d'engins.
+"""BMO 2.0 — application web locale de gestion du parc d'équipements.
 
-Structure issue de la base Access BMO.accdb, enrichie du suivi des interventions.
+Structure issue de la base Access BMO.accdb, enrichie du suivi des
+interventions et du module de déclaration de sinistres (incendie).
 Lancement : python app.py  (ou double-clic sur Lancer_BMO_2.0.bat sous Windows)
-Version : 2.0.1 (voir CHANGELOG.md)
+Version : 2.0.2 (voir CHANGELOG.md)
 """
 import csv
 import getpass
@@ -30,10 +31,10 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
                    request, send_file, session, url_for)
 
 from database import DB_PATH, get_db as ouvrir_connexion
-from database import init_db, sauvegarde_quotidienne
+from database import dossier_pj, init_db, sauvegarde_quotidienne
 from import_excel import importer_excel
 
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -75,6 +76,18 @@ VALIDATION_A_CORRIGER = 2
 VALIDATION_VALIDE = 3
 CHAMPS_EXPLOITATION = {"STA_ID", "ETA_ID", "BMO_VALHA", "BMO_DATEHC",
                        "BMO_SITE", "UNI_ID"}
+
+# ---------------------------------------------------------------- sinistres
+# Statuts d'un sinistre (table STATUT_SINISTRE) ; la cloture (3) est
+# reservee a l'administrateur.
+SINISTRE_DECLARE = 1
+SINISTRE_CLOTURE = 3
+# Pieces jointes : photos, PDF et documents Office, ~10 Mo max par fichier,
+# stockees dans pieces_sinistres/ a cote de la base (voir database.dossier_pj).
+TAILLE_PJ_MAX = 10 * 1024 * 1024
+EXTENSIONS_PJ = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".pdf",
+                 ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+                 ".odt", ".ods", ".msg")
 
 
 def identifiant_session():
@@ -339,6 +352,20 @@ def id_bmo(value):
         return value
 
 
+@app.template_filter("tardif")
+def tardif(sinistre):
+    """Vrai si la declaration a ete faite plus de 24 h apres le sinistre
+    (document a remplir dans les 24 h de l'incendie)."""
+    if not sinistre["SIN_DATE"] or not sinistre["DTIN"]:
+        return False
+    try:
+        constate = datetime.strptime(str(sinistre["SIN_DATE"])[:10], "%Y-%m-%d")
+        declare = datetime.strptime(str(sinistre["DTIN"])[:10], "%Y-%m-%d")
+    except ValueError:
+        return False
+    return declare - constate > timedelta(days=1)
+
+
 FICHIER_ICONE = Path(__file__).parent / "icone BMO.ico"
 
 
@@ -504,6 +531,7 @@ SELECTS_ENGIN = {
                            "ORDER BY TYP_LIBELLE"),
     "intervenants": """SELECT USR_ID, COALESCE(USR_NOM_COMPLET, USR_NOM || ' ' || USR_PRENOM)
                        AS NOM_COMPLET FROM USER ORDER BY USR_NOM""",
+    "statuts_sinistres": "SELECT SST_ID, SST_LIBELLE FROM STATUT_SINISTRE ORDER BY SST_TRI",
 }
 
 
@@ -519,7 +547,8 @@ def injecter_options():
 @app.context_processor
 def injecter_utilisateur():
     return {"courant": utilisateur_courant(), "version": APP_VERSION,
-            "jeton_formulaire": jeton_formulaire}
+            "jeton_formulaire": jeton_formulaire,
+            "FAMILLES_SUIVIES": FAMILLES_SUIVIES}
 
 
 def referentiel_existant(slug):
@@ -681,8 +710,16 @@ def requete_engins(filtres, atx=None, engin_id=None):
                   OR BMO.BMO_IMMO LIKE ? OR BMO.BMO_OI LIKE ?)"""
         motif = f"%{filtres['q']}%"
         params += [motif] * 8
+    if filtres.get("fam"):
+        # v2.0.2 : selection multi-familles ("9", "9,2" ou plusieurs valeurs).
+        familles = [f.strip() for f in str(filtres["fam"]).split(",") if f.strip()]
+        if "0" in familles:
+            sql += " AND BMO.FAM_ID IS NULL"
+        elif familles:
+            sql += f" AND BMO.FAM_ID IN ({','.join('?' * len(familles))})"
+            params += familles
     for champ, colonne in [("sta", "BMO.STA_ID"), ("eta", "BMO.ETA_ID"),
-                           ("fam", "BMO.FAM_ID"), ("sfa", "BMO.SFA_ID"),
+                           ("sfa", "BMO.SFA_ID"),
                            ("uni", "BMO.UNI_ID"), ("val", "BMO.VAL_ID")]:
         if filtres.get(champ) == "0":
             sql += f" AND {colonne} IS NULL"
@@ -737,7 +774,7 @@ def id_statut_sortie():
 
 
 def fiche_verrouillee(engin):
-    """Fiche d'un engin sorti du parc : lecture seule pour un utilisateur lambda."""
+    """Fiche d'un équipement sorti du parc : lecture seule pour un utilisateur lambda."""
     u = utilisateur_courant()
     return (not u["admin"]) and engin["STA_LIBELLE"] == STATUT_SORTIE
 
@@ -904,6 +941,10 @@ def exporter_csv(entete, lignes):
 
 
 # ------------------------------------------------------- carte des engins (accueil)
+# Familles suivies de pres sur l'accueil et la carte (tracteurs,
+# chenillards, engins d'exploitation, pelles).
+FAMILLES_SUIVIES = (2, 4, 7, 9)
+
 FAMILLES_CARTE = {
     9: {"libelle": "Tracteurs", "couleur": "#2e7d32", "icone": "🚜"},
     2: {"libelle": "Chenillards", "couleur": "#795548", "icone": "⚙️"},
@@ -1074,14 +1115,19 @@ def accueil():
                  "      (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))"
                  + (" AND UNITE.ATX_ID = ?" if atx is not None else ""))
     params = ([STATUT_SORTIE] + ([atx] if atx is not None else []))
+    # Option B (v2.0.2) : les cartes de statut ne comptent que les equipements
+    # des 4 familles suivies (tracteurs, chenillards, exploitation, pelles).
+    condition_statuts = (condition
+                         + f" AND BMO.FAM_ID IN ({','.join('?' * len(FAMILLES_SUIVIES))})")
+    params_statuts = params + list(FAMILLES_SUIVIES)
     par_statut = db.execute(
         """SELECT STATUT.STA_ID AS ID, STATUT.STA_LIBELLE, COUNT(*) AS n
            FROM BMO LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID
            LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
-        + condition +
+        + condition_statuts +
         """
            GROUP BY STATUT.STA_ID, STATUT.STA_LIBELLE, STATUT.STA_TRI
-           ORDER BY STATUT.STA_TRI""", params).fetchall()
+           ORDER BY STATUT.STA_TRI""", params_statuts).fetchall()
     total = db.execute(
         "SELECT COUNT(*) FROM BMO "
         "LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID" + condition,
@@ -1153,8 +1199,10 @@ def carte_marqueurs_json():
 @app.route("/engins")
 def engins():
     filtres = {c: request.args.get(c, "").strip()
-               for c in ("q", "id", "imm", "sta", "eta", "fam", "sfa", "uni",
+               for c in ("q", "id", "imm", "sta", "eta", "sfa", "uni",
                          "val", "loc")}
+    # v2.0.2 : familles multiples (cases a cocher ou fam=9,2 dans l'URL).
+    filtres["fam"] = ",".join(request.args.getlist("fam"))
     liste = requete_engins(filtres, filtre_atx())
     aucune_immat = False
     if filtres.get("imm"):
@@ -1179,12 +1227,12 @@ def engin_nouveau():
             return render_template("engins/formulaire.html",
                                    engin=valeurs_affichage(v),
                                    erreurs=[champ for champ, _ in manquants],
-                                   titre="Nouvel engin"), 400
+                                   titre="Nouvel équipement"), 400
         if sous_famille_incoherente(v):
             flash("La sous-famille choisie ne correspond pas à la famille.", "erreur")
             return render_template("engins/formulaire.html",
                                    engin=valeurs_affichage(v), erreurs=["SFA_ID"],
-                                   titre="Nouvel engin"), 400
+                                   titre="Nouvel équipement"), 400
         if not utilisateur_courant()["admin"]:
             v["VAL_ID"] = VALIDATION_A_VALIDER
             v["BMO_OBSVAL"] = None
@@ -1201,10 +1249,10 @@ def engin_nouveau():
         get_db().execute("UPDATE BMO SET ID2 = ? WHERE ID = ?",
                          (f"{identifiant:06d}", identifiant))
         get_db().commit()
-        flash(f"Engin ajouté au parc (ID BMO {identifiant:06d}).", "ok")
+        flash(f"Équipement ajouté au parc (ID BMO {identifiant:06d}).", "ok")
         return redirect(url_for("engins"))
     return render_template("engins/formulaire.html", engin=None, erreurs=[],
-                           titre="Nouvel engin")
+                           titre="Nouvel équipement")
 
 
 @app.route("/engins/<int:engin_id>")
@@ -1235,9 +1283,20 @@ def engin_detail(engin_id):
         """SELECT * FROM HCO WHERE BMO_ID = ?
            ORDER BY HCO_DATE_HC DESC, HCO_ID DESC LIMIT 1""",
         (engin_id,)).fetchone()
+    sinistres_engin = db.execute(
+        """SELECT SINISTRE.SIN_ID, SINISTRE.SIN_DATE, SINISTRE.DTIN,
+                  SINISTRE.SIN_STATUT, STATUT_SINISTRE.SST_LIBELLE,
+                  (SELECT COUNT(*) FROM SINISTRE_PJ
+                   WHERE SINISTRE_PJ.SIN_ID = SINISTRE.SIN_ID) AS NB_PJ
+           FROM SINISTRE
+           LEFT JOIN STATUT_SINISTRE ON STATUT_SINISTRE.SST_ID = SINISTRE.SIN_STATUT
+           WHERE SINISTRE.BMO_ID = ?
+           ORDER BY SINISTRE.SIN_DATE DESC, SINISTRE.SIN_ID DESC""",
+        (engin_id,)).fetchall()
     return render_template("engins/detail.html", engin=engin, hco=hco,
                            interventions=interventions, histo=histo,
                            total_cout=total_cout, dernier_hco=dernier_hco,
+                           sinistres_engin=sinistres_engin,
                            verrouillee=fiche_verrouillee(engin))
 
 
@@ -1247,7 +1306,7 @@ def engin_modifier(engin_id):
     if engin is None:
         abort(404)
     if fiche_verrouillee(engin):
-        flash("Engin sorti du parc : fiche modifiable par l'administrateur seul.",
+        flash("Équipement sorti du parc : fiche modifiable par l'administrateur seul.",
               "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
     if request.method == "POST":
@@ -1287,7 +1346,7 @@ def engin_modifier(engin_id):
                          list(v.values()) + [engin_id])
         enregistrer_histo_statut(engin_id, engin["STA_ID"], v["STA_ID"])
         get_db().commit()
-        flash("Fiche engin mise à jour.", "ok")
+        flash("Fiche équipement mise à jour.", "ok")
         return redirect(url_for("engin_detail", engin_id=engin_id))
     return render_template("engins/formulaire.html", engin=engin, erreurs=[],
                            titre=f"Modifier — {engin['BMO_MAR']} {engin['BMO_MOD']}")
@@ -1329,7 +1388,7 @@ def engin_statut(engin_id):
     if engin is None:
         abort(404)
     if fiche_verrouillee(engin):
-        flash("Engin sorti du parc : statut modifiable par l'administrateur seul.",
+        flash("Équipement sorti du parc : statut modifiable par l'administrateur seul.",
               "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
     nouveau = request.form.get("STA_ID", "").strip()
@@ -1366,7 +1425,7 @@ def hco_ajouter(engin_id):
     if engin is None:
         abort(404)
     if fiche_verrouillee(engin):
-        flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
+        flash("Équipement sorti du parc : saisie réservée à l'administrateur.", "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
     if not jeton_valide():
         return refuser_double_envoi(url_for("engin_detail", engin_id=engin_id))
@@ -1455,7 +1514,7 @@ def intervention_ajouter(engin_id):
     if engin is None:
         abort(404)
     if fiche_verrouillee(engin):
-        flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
+        flash("Équipement sorti du parc : saisie réservée à l'administrateur.", "erreur")
         return redirect(url_for("engin_detail", engin_id=engin_id))
     if not jeton_valide():
         return refuser_double_envoi(url_for("engin_detail", engin_id=engin_id))
@@ -1495,7 +1554,7 @@ def intervention_modifier(int_id):
     if intervention is None or ligne_engin(intervention["BMO_ID"]) is None:
         abort(404)
     if fiche_verrouillee(ligne_engin(intervention["BMO_ID"])):
-        flash("Engin sorti du parc : saisie réservée à l'administrateur.", "erreur")
+        flash("Équipement sorti du parc : saisie réservée à l'administrateur.", "erreur")
         return redirect(url_for("engin_detail",
                                 engin_id=intervention["BMO_ID"]))
     if request.method == "POST":
@@ -1539,6 +1598,318 @@ def intervention_supprimer(int_id):
     get_db().commit()
     flash("Intervention supprimée.", "ok")
     return redirect(url_for("engin_detail", engin_id=ligne["BMO_ID"]))
+
+
+# ------------------------------------------------------------------- sinistres
+# Module de déclaration de sinistre (incendie sur équipement en forêt),
+# repris de la « Fiche protocole incendie 2021 » : le sinistre est toujours
+# rattaché à un équipement du parc, tout utilisateur peut déclarer, la
+# clôture est réservée à l'administrateur.
+
+SELECT_SINISTRE = """SELECT SINISTRE.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
+                            BMO.BMO_SERIE, BMO.BMO_BLINDAGE, BMO.BMO_DATEHA,
+                            BMO.BMO_LOC, UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE,
+                            ATX.ATX_ID AS SIN_ATX_ID,
+                            STATUT_SINISTRE.SST_LIBELLE,
+                            (SELECT COUNT(*) FROM SINISTRE_PJ
+                             WHERE SINISTRE_PJ.SIN_ID = SINISTRE.SIN_ID) AS NB_PJ
+                     FROM SINISTRE
+                     LEFT JOIN BMO ON BMO.ID = SINISTRE.BMO_ID
+                     LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+                     LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
+                     LEFT JOIN STATUT_SINISTRE
+                          ON STATUT_SINISTRE.SST_ID = SINISTRE.SIN_STATUT"""
+
+CHAMPS_SINISTRE_TEXTE = (
+    "SIN_HDEP", "SIN_HMAI", "SIN_COMMUNE", "SIN_CP", "SIN_FORET", "SIN_GPS",
+    "SIN_BRIGADE", "SIN_PROPRIETE", "SIN_ATTELE", "SIN_ENTRETIENS",
+    "SIN_TRAVAUX", "SIN_CIRCONSTANCES", "SIN_CONDUITE", "SIN_DEGATS",
+    "SIN_TOPO", "CH_NOM", "CH_PRENOM", "CH_FONCTION", "CH_TEL",
+    "CH_BLESSURES", "CH_PERMIS", "CH_CACES", "CH_AUTORISATION",
+    "CDTX_NOM", "CDTX_PRENOM", "CDTX_TEL", "CDTX_MEL",
+    "RUP_NOM", "RUP_PRENOM", "RUP_TEL", "RUP_MEL",
+    "DATX_NOM", "DATX_PRENOM", "DATX_TEL", "DATX_MEL",
+)
+
+CHAMPS_SINISTRE_COCHES = (
+    "INT_ONF", "INT_POMPIERS", "INT_GENDARMERIE",
+    "CH_BLESSE", "CH_HOSPITALISE", "CH_CHOQUE", "CH_AUTRE",
+)
+
+
+def sinistre_par_id(sin_id):
+    """Lit un sinistre et applique la visibilité ATX (comme les équipements :
+    un utilisateur non admin ne voit que son ATX)."""
+    sin = get_db().execute(SELECT_SINISTRE + " WHERE SINISTRE.SIN_ID = ?",
+                           (sin_id,)).fetchone()
+    if sin is None:
+        return None
+    atx = filtre_atx()
+    if atx is not None and sin["SIN_ATX_ID"] != atx:
+        return None
+    return sin
+
+
+def sinistre_modifiable(sin):
+    """Un utilisateur lambda peut modifier la déclaration tant qu'elle est au
+    statut « Déclaré » ; l'administrateur peut toujours."""
+    if utilisateur_courant()["admin"]:
+        return True
+    return sin["SIN_STATUT"] == SINISTRE_DECLARE
+
+
+def valeurs_sinistre(form):
+    v = {champ: (form.get(champ, "").strip() or None) for champ in CHAMPS_SINISTRE_TEXTE}
+    v.update({champ: 1 if form.get(champ) else 0 for champ in CHAMPS_SINISTRE_COCHES})
+    return v
+
+
+def nettoyage_nom_fichier(nom):
+    """S1 : ne garde du nom original que des caracteres sur et limite la
+    longueur (le nom affiche a l'utilisateur, pas celui stocke sur disque)."""
+    nom = Path(nom or "piece").name
+    nom = re.sub(r"[^\w .()\-]", "_", nom, flags=re.UNICODE).strip("._ ")
+    return (nom or "piece")[:120]
+
+
+@app.route("/sinistres")
+def sinistres():
+    filtres = {c: request.args.get(c, "").strip()
+               for c in ("bmo", "du", "au", "statut")}
+    sql = SELECT_SINISTRE + " WHERE 1=1"
+    params = []
+    atx = filtre_atx()
+    if atx is not None:
+        sql += " AND ATX.ATX_ID = ?"
+        params.append(atx)
+    if filtres["bmo"]:
+        if filtres["bmo"].isdigit():
+            sql += " AND SINISTRE.BMO_ID = ?"
+            params.append(int(filtres["bmo"]))
+        else:
+            motif = f"%{filtres['bmo']}%"
+            sql += """ AND (BMO.BMO_MAR LIKE ? OR BMO.BMO_MOD LIKE ?
+                      OR BMO.BMO_IMMAT LIKE ?)"""
+            params += [motif] * 3
+    if filtres["du"]:
+        sql += " AND SINISTRE.SIN_DATE >= ?"
+        params.append(filtres["du"])
+    if filtres["au"]:
+        sql += " AND SINISTRE.SIN_DATE <= ?"
+        params.append(filtres["au"])
+    if filtres["statut"]:
+        sql += " AND SINISTRE.SIN_STATUT = ?"
+        params.append(filtres["statut"])
+    sql += " ORDER BY SINISTRE.SIN_DATE DESC, SINISTRE.SIN_ID DESC"
+    return render_template("sinistres/liste.html", sinistres=get_db().execute(
+        sql, params).fetchall(), filtres=filtres)
+
+
+@app.route("/sinistres/nouveau", methods=["GET", "POST"])
+def sinistre_nouveau():
+    bmo_id = request.values.get("bmo", "").strip()
+    engin = ligne_engin(int(bmo_id)) if bmo_id.isdigit() else None
+    if engin is None:
+        flash("Le sinistre doit être rattaché à un équipement du parc.", "erreur")
+        return redirect(url_for("sinistres"))
+    if request.method == "POST":
+        if not jeton_valide():
+            return refuser_double_envoi(url_for("sinistre_nouveau", bmo=bmo_id))
+        date = request.form.get("SIN_DATE", "").strip()
+        if not date or not date_valide(date):
+            flash("La date du sinistre est obligatoire, au format AAAA-MM-JJ.",
+                  "erreur")
+            return render_template("sinistres/formulaire.html", sinistre=None,
+                                   engin=engin, erreurs=["SIN_DATE"],
+                                   titre="Déclarer un sinistre"), 400
+        v = valeurs_sinistre(request.form)
+        v["BMO_ID"] = engin["ID"]
+        v["SIN_DATE"] = date
+        v["SIN_STATUT"] = SINISTRE_DECLARE
+        v["DTIN"] = now()
+        v["LDAP_IN"] = ldap_courant()
+        cols = ", ".join(v)
+        curseur = get_db().execute(
+            f"INSERT INTO SINISTRE ({cols}) VALUES ({', '.join('?' * len(v))})",
+            list(v.values()))
+        sin_id = curseur.lastrowid
+        get_db().commit()
+        flash(f"Déclaration de sinistre enregistrée (n° SIN-{sin_id:06d}).", "ok")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    pre_rempli = {"SIN_CP": engin["BMO_LOC"], "SIN_PROPRIETE": "ONF"}
+    return render_template("sinistres/formulaire.html", sinistre=pre_rempli,
+                           engin=engin, erreurs=[], titre="Déclarer un sinistre")
+
+
+@app.route("/sinistres/<int:sin_id>")
+def sinistre_detail(sin_id):
+    sin = sinistre_par_id(sin_id)
+    if sin is None:
+        abort(404)
+    pieces = get_db().execute(
+        "SELECT * FROM SINISTRE_PJ WHERE SIN_ID = ? ORDER BY PJ_ID DESC",
+        (sin_id,)).fetchall()
+    return render_template("sinistres/detail.html", sinistre=sin, pieces=pieces,
+                           modifiable=sinistre_modifiable(sin))
+
+
+@app.route("/sinistres/<int:sin_id>/modifier", methods=["GET", "POST"])
+def sinistre_modifier(sin_id):
+    sin = sinistre_par_id(sin_id)
+    if sin is None:
+        abort(404)
+    if not sinistre_modifiable(sin):
+        flash("Cette déclaration est clôturée : modification réservée à "
+              "l'administrateur.", "erreur")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    engin = ligne_engin(sin["BMO_ID"])
+    if request.method == "POST":
+        if not jeton_valide():
+            return refuser_double_envoi(url_for("sinistre_detail", sin_id=sin_id))
+        date = request.form.get("SIN_DATE", "").strip()
+        if not date or not date_valide(date):
+            flash("La date du sinistre est obligatoire, au format AAAA-MM-JJ.",
+                  "erreur")
+            return render_template("sinistres/formulaire.html", sinistre=sin,
+                                   engin=engin, erreurs=["SIN_DATE"],
+                                   titre="Modifier le sinistre"), 400
+        v = valeurs_sinistre(request.form)
+        v["SIN_DATE"] = date
+        v["DTUP"] = now()
+        v["LDAP_UP"] = ldap_courant()
+        set_parts = ", ".join(f"{c} = ?" for c in v)
+        get_db().execute(f"UPDATE SINISTRE SET {set_parts} WHERE SIN_ID = ?",
+                         list(v.values()) + [sin_id])
+        get_db().commit()
+        flash("Déclaration de sinistre mise à jour.", "ok")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    return render_template("sinistres/formulaire.html", sinistre=sin, engin=engin,
+                           erreurs=[], titre="Modifier le sinistre")
+
+
+@app.route("/sinistres/<int:sin_id>/statut", methods=["POST"])
+def sinistre_statut(sin_id):
+    exiger_admin()
+    sin = sinistre_par_id(sin_id)
+    if sin is None:
+        abort(404)
+    statut = request.form.get("SIN_STATUT", "").strip()
+    if not statut.isdigit() or not get_db().execute(
+            "SELECT 1 FROM STATUT_SINISTRE WHERE SST_ID = ?",
+            (int(statut),)).fetchone():
+        flash("Statut de sinistre inconnu.", "erreur")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    get_db().execute(
+        """UPDATE SINISTRE SET SIN_STATUT = ?, DTUP = ?, LDAP_UP = ?
+           WHERE SIN_ID = ?""", (int(statut), now(), ldap_courant(), sin_id))
+    get_db().commit()
+    flash("Statut du sinistre mis à jour.", "ok")
+    return redirect(url_for("sinistre_detail", sin_id=sin_id))
+
+
+@app.route("/sinistres/<int:sin_id>/pj", methods=["POST"])
+def sinistre_pj_ajouter(sin_id):
+    sin = sinistre_par_id(sin_id)
+    if sin is None:
+        abort(404)
+    if not sinistre_modifiable(sin):
+        flash("Cette déclaration est clôturée : ajout réservé à "
+              "l'administrateur.", "erreur")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    if not jeton_valide():
+        return refuser_double_envoi(url_for("sinistre_detail", sin_id=sin_id))
+    fichier = request.files.get("fichier")
+    if not fichier or not fichier.filename:
+        flash("Merci de choisir un fichier.", "erreur")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    ext = Path(fichier.filename).suffix.lower()
+    if ext not in EXTENSIONS_PJ:
+        flash("Type de fichier non autorisé (photos, PDF ou documents "
+              "Office uniquement).", "erreur")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    contenu = fichier.read()
+    if len(contenu) > TAILLE_PJ_MAX:
+        flash("Fichier trop volumineux (10 Mo maximum).", "erreur")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    nom_stocke = f"{sin_id}_{uuid.uuid4().hex[:8]}{ext}"
+    dossier = dossier_pj()
+    try:
+        dossier.mkdir(parents=True, exist_ok=True)
+        (dossier / nom_stocke).write_bytes(contenu)
+    except OSError:
+        journaliser(f"Écriture impossible dans {dossier} (sinistre {sin_id})")
+        flash("Impossible d'enregistrer le fichier sur le partage.", "erreur")
+        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+    get_db().execute(
+        """INSERT INTO SINISTRE_PJ (SIN_ID, PJ_NOM, PJ_TYPE, PJ_TAILLE,
+           PJ_FICHIER, PJ_DATE, PJ_LDAP) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (sin_id, nettoyage_nom_fichier(fichier.filename), fichier.mimetype,
+         len(contenu), nom_stocke, now(), ldap_courant()))
+    get_db().commit()
+    flash("Pièce jointe ajoutée.", "ok")
+    return redirect(url_for("sinistre_detail", sin_id=sin_id))
+
+
+@app.route("/sinistres/pj/<int:pj_id>")
+def sinistre_pj_telecharger(pj_id):
+    piece = get_db().execute(
+        """SELECT SINISTRE_PJ.*, ATX.ATX_ID AS SIN_ATX_ID
+           FROM SINISTRE_PJ
+           JOIN SINISTRE ON SINISTRE.SIN_ID = SINISTRE_PJ.SIN_ID
+           LEFT JOIN BMO ON BMO.ID = SINISTRE.BMO_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
+           WHERE SINISTRE_PJ.PJ_ID = ?""", (pj_id,)).fetchone()
+    if piece is None:
+        abort(404)
+    atx = filtre_atx()
+    if atx is not None and piece["SIN_ATX_ID"] != atx:
+        abort(404)
+    nom_stocke = Path(piece["PJ_FICHIER"]).name
+    chemin = dossier_pj() / nom_stocke
+    if not chemin.is_file():
+        abort(404)
+    return send_file(chemin, as_attachment=True, download_name=piece["PJ_NOM"])
+
+
+@app.route("/sinistres/pj/<int:pj_id>/supprimer", methods=["POST"])
+def sinistre_pj_supprimer(pj_id):
+    piece = get_db().execute(
+        """SELECT SINISTRE_PJ.*, ATX.ATX_ID AS SIN_ATX_ID
+           FROM SINISTRE_PJ
+           JOIN SINISTRE ON SINISTRE.SIN_ID = SINISTRE_PJ.SIN_ID
+           LEFT JOIN BMO ON BMO.ID = SINISTRE.BMO_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
+           WHERE SINISTRE_PJ.PJ_ID = ?""", (pj_id,)).fetchone()
+    if piece is None:
+        abort(404)
+    atx = filtre_atx()
+    if atx is not None and piece["SIN_ATX_ID"] != atx:
+        abort(404)
+    u = utilisateur_courant()
+    if not u["admin"] and (piece["PJ_LDAP"] or "").upper() != ldap_courant().upper():
+        abort(403)
+    chemin = dossier_pj() / Path(piece["PJ_FICHIER"]).name
+    try:
+        chemin.unlink(missing_ok=True)
+    except OSError:
+        journaliser(f"Suppression impossible : {chemin}")
+    get_db().execute("DELETE FROM SINISTRE_PJ WHERE PJ_ID = ?", (pj_id,))
+    get_db().commit()
+    flash("Pièce jointe supprimée.", "ok")
+    return redirect(url_for("sinistre_detail", sin_id=piece["SIN_ID"]))
+
+
+@app.route("/sinistres/<int:sin_id>/impression")
+def sinistre_impression(sin_id):
+    sin = sinistre_par_id(sin_id)
+    if sin is None:
+        abort(404)
+    pieces = get_db().execute(
+        "SELECT * FROM SINISTRE_PJ WHERE SIN_ID = ? ORDER BY PJ_ID",
+        (sin_id,)).fetchall()
+    return render_template("sinistres/impression.html", sinistre=sin, pieces=pieces)
 
 
 # ------------------------------------------------------------------ référentiels
@@ -1616,6 +1987,33 @@ def export(quoi):
         entete = ["N°", "Date", "Marque", "Modèle", "Immatriculation", "Type",
                   "Intitulé", "Description", "Coût (€)", "Intervenant",
                   "Heures compteur", "À venir"]
+    elif quoi == "sinistres":
+        atx = filtre_atx()
+        sql = """SELECT SINISTRE.*, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
+                        UNITE.UNI_LIBELLE, ATX.ATX_LIBELLE,
+                        STATUT_SINISTRE.SST_LIBELLE
+                 FROM SINISTRE
+                 LEFT JOIN BMO ON BMO.ID = SINISTRE.BMO_ID
+                 LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+                 LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
+                 LEFT JOIN STATUT_SINISTRE
+                      ON STATUT_SINISTRE.SST_ID = SINISTRE.SIN_STATUT
+                 WHERE 1=1"""
+        params = []
+        if atx is not None:
+            sql += " AND ATX.ATX_ID = ?"
+            params.append(atx)
+        sql += " ORDER BY SINISTRE.SIN_DATE DESC, SINISTRE.SIN_ID DESC"
+        lignes = [[f"S-{s['SIN_ID']:06d}", s["SIN_DATE"], s["SIN_ID"],
+                   s["BMO_MAR"], s["BMO_MOD"], s["BMO_IMMAT"], s["UNI_LIBELLE"],
+                   s["ATX_LIBELLE"], s["SIN_COMMUNE"], s["SIN_CP"], s["SIN_FORET"],
+                   s["SST_LIBELLE"], s["DTIN"], s["LDAP_IN"],
+                   "Oui" if tardif(s) else "Non"]
+                  for s in get_db().execute(sql, params).fetchall()]
+        entete = ["N° sinistre", "Date du sinistre", "ID équipement", "Marque",
+                  "Modèle", "Immatriculation", "Unité de Production (UP)",
+                  "Agence (ATX)", "Commune", "Code postal", "Forêt", "Statut",
+                  "Date de déclaration", "Déclaré par", "Déclaration tardive"]
     else:
         abort(404)
     return exporter_csv(entete, lignes)
@@ -1690,6 +2088,10 @@ def ouvrir_navigateur_quand_pret():
 
 
 if __name__ == "__main__":
+    from demarrage import ecrire_page_demarrage
+    _page = ecrire_page_demarrage()
+    if _page:
+        webbrowser.open(_page.as_uri())
     init_db()
     sauvegarde_quotidienne()
     threading.Thread(target=ouvrir_navigateur_quand_pret, daemon=True).start()

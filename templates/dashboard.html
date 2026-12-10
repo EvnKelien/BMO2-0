@@ -2,7 +2,7 @@
 {% block contenu %}
 {% if total == 0 %}
 <div class="bandeau-alerte">
-  <strong>La base est vide : aucun engin n'est enregistré.</strong><br>
+  <strong>La base est vide : aucun équipement n'est enregistré.</strong><br>
   Si vous venez de recopier l'application depuis un ZIP, c'est normal : le fichier
   <code>bmo2.db</code> n'est jamais inclus dans le ZIP.
   <a href="{{ url_for('importer') }}">Importez le fichier « Données BMO.xlsx »</a>
@@ -11,22 +11,22 @@
 {% endif %}
 <div class="entete-page">
   <h1>Accueil — vue d'ensemble du parc</h1>
-  <a class="bouton" href="{{ url_for('engin_nouveau') }}">+ Ajouter un engin</a>
+  <a class="bouton" href="{{ url_for('engin_nouveau') }}">+ Ajouter un équipement</a>
 </div>
 
 <div class="cartes">
   {% if a_corriger %}
   <a class="carte lien alerte" href="{{ url_for('engins', val=2) }}">
     <div class="valeur">{{ a_corriger }}</div>
-    <div class="libelle">Engin{{ 's' if a_corriger > 1 }} à corriger — ouvrez la fiche et suivez les remarques de validation</div>
+    <div class="libelle">Équipement{{ 's' if a_corriger > 1 }} à corriger — ouvrez la fiche et suivez les remarques de validation</div>
   </a>
   {% endif %}
   <a class="carte totale lien" href="{{ url_for('engins') }}">
     <div class="valeur">{{ total }}</div>
-    <div class="libelle">Engins au parc</div>
+    <div class="libelle">Équipements au parc</div>
   </a>
   {% for ligne in par_statut %}
-  <a class="carte lien" href="{{ url_for('engins', sta=ligne['ID'] if ligne['ID'] is not none else 0) }}">
+  <a class="carte lien" href="{{ url_for('engins', sta=ligne['ID'] if ligne['ID'] is not none else 0, fam=FAMILLES_SUIVIES) }}">
     <div class="valeur">{{ ligne['n'] }}</div>
     <div class="libelle">{{ ligne['STA_LIBELLE'] or 'Statut non renseigné' }}</div>
   </a>
@@ -37,7 +37,7 @@
   </div>
 </div>
 
-<h2>Localisation des engins</h2>
+<h2>Localisation des équipements</h2>
 {% if carte_marqueurs or carte_en_cours %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -46,11 +46,11 @@
   {% for f in carte_familles %}
   <span class="legende-item"><span class="pastille" style="background: {{ f['couleur'] }}">{{ f['icone'] }}</span> {{ f['libelle'] }}</span>
   {% endfor %}
-  <span class="legende-note">Une pastille par code postal : le nombre en bas à droite indique les engins présents sur le site. Cliquez pour le détail.</span>
+  <span class="legende-note">Une pastille par code postal : le nombre en bas à droite indique les équipements présents sur le site. Cliquez pour le détail.</span>
 </div>
-<p class="rien" id="carte-encours" {% if not carte_en_cours %}hidden{% endif %}>Localisation des engins en cours : les nouveaux sites apparaissent automatiquement sur la carte.</p>
+<p class="rien" id="carte-encours" {% if not carte_en_cours %}hidden{% endif %}>Localisation des équipements en cours : les nouveaux sites apparaissent automatiquement sur la carte.</p>
 {% if carte_non_localises %}
-<p class="rien">{{ carte_non_localises }} engin{{ 's' if carte_non_localises > 1 }} de ces familles ne peut {{ 'être' if carte_non_localises > 1 else 'être' }} positionn{{ 'és' if carte_non_localises > 1 else 'é' }} (code postal absent ou inconnu).</p>
+<p class="rien">{{ carte_non_localises }} équipement{{ 's' if carte_non_localises > 1 }} de ces familles ne peut {{ 'être' if carte_non_localises > 1 else 'être' }} positionn{{ 'és' if carte_non_localises > 1 else 'é' }} (code postal absent ou inconnu).</p>
 {% endif %}
 <script>
 var marqueursCarte = {{ carte_marqueurs|tojson }};
@@ -94,7 +94,7 @@ function actualiserCarte() {
 {% if carte_en_cours %}setTimeout(actualiserCarte, 3000);{% endif %}
 </script>
 {% else %}
-<p class="rien">Aucun engin des familles Tracteurs, Chenillards, Engins d'exploitation ou Pelles n'est localisable pour le moment (le champ Localisation (CP) doit contenir le code postal de la commune de stationnement).</p>
+<p class="rien">Aucun équipement des familles Tracteurs, Chenillards, Engins d'exploitation ou Pelles n'est localisable pour le moment (le champ Localisation (CP) doit contenir le code postal de la commune de stationnement).</p>
 {% endif %}
 
 <div class="grille">
@@ -102,7 +102,7 @@ function actualiserCarte() {
     <h2>Dernières interventions</h2>
     {% if interventions %}
     <table>
-      <thead><tr><th>Date</th><th>Engin</th><th>Type</th><th>Coût</th></tr></thead>
+      <thead><tr><th>Date</th><th>Équipement</th><th>Type</th><th>Coût</th></tr></thead>
       <tbody>
         {% for i in interventions %}
         <tr>
@@ -119,7 +119,7 @@ function actualiserCarte() {
     <h2>Derniers relevés de compteur horaire</h2>
     {% if releves %}
     <table>
-      <thead><tr><th>Date</th><th>Engin</th><th>Heures</th></tr></thead>
+      <thead><tr><th>Date</th><th>Équipement</th><th>Heures</th></tr></thead>
       <tbody>
         {% for r in releves %}
         <tr>
@@ -146,7 +146,7 @@ function actualiserCarte() {
         {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="rien">Le parc est vide : commencez par ajouter un engin.</p>{% endif %}
+    {% else %}<p class="rien">Le parc est vide : commencez par ajouter un équipement.</p>{% endif %}
   </div>
 </div>
 {% endblock %}

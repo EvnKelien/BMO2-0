@@ -124,3 +124,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9ecfb2; border-c
 .legende-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .pastille { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); font-size: 14px; }
 .legende-note { color: var(--gris); font-size: 12.5px; }
+.coches-familles { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0; }
+.aide-depliable { border: 1.5px solid #cfe0cf; background: #f4f8f4; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+.aide-depliable summary { cursor: pointer; font-weight: 600; color: var(--vert); }
+.aide-depliable ol { margin: 10px 0 4px; padding-left: 20px; }
+.aide-depliable li { margin-bottom: 8px; line-height: 1.45; }
+.carte-identite { background: #f4f6f4; border: 1px solid #dfe3df; border-radius: 8px; padding: 6px 16px 12px; margin-bottom: 16px; }
+.carte-identite h2 { margin-top: 10px; }
+.coches-familles .coche { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; white-space: nowrap; cursor: pointer; }

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block contenu %}
 <div class="entete-page">
-  <h1>Les engins du parc ({{ engins|length }})</h1>
-  <a class="bouton" href="{{ url_for('engin_nouveau') }}">+ Ajouter un engin</a>
+  <h1>Les équipements du parc ({{ engins|length }})</h1>
+  <a class="bouton" href="{{ url_for('engin_nouveau') }}">+ Ajouter un équipement</a>
 </div>
 
 <form class="barre-filtres" method="get">
@@ -18,14 +18,18 @@
     <label for="imm">Immat. / n° de série</label>
     <input type="text" id="imm" name="imm" value="{{ filtres.imm }}" placeholder="Fautes tolérées">
   </div>
-  <div class="champ">
-    <label for="fam">Famille</label>
-    <select id="fam" name="fam">
-      <option value="">Toutes</option>
+  <div class="champ" style="flex:3">
+    <label>Familles (aucune coche = toutes)</label>
+    <div class="coches-familles" id="groupe-familles">
+      {% set familles_choisies = filtres.fam.split(',') if filtres.fam else [] %}
       {% for f in familles() %}
-      <option value="{{ f['FAM_ID'] }}" {% if filtres.fam == f['FAM_ID']|string %}selected{% endif %}>{{ f['FAM_LIBELLE'] }}</option>
+      <label class="coche">
+        <input type="checkbox" name="fam" value="{{ f['FAM_ID'] }}"
+               {% if f['FAM_ID']|string in familles_choisies %}checked{% endif %}>
+        {{ f['FAM_LIBELLE'] }}
+      </label>
       {% endfor %}
-    </select>
+    </div>
   </div>
   <div class="champ">
     <label for="sfa">Sous-famille</label>
@@ -81,13 +85,13 @@
 </form>
 
 {% if aucune_immat %}
-<p class="rien">Aucun engin ne correspond à « {{ filtres.imm }} ». Vérifiez la saisie (l'immatriculation et le n° de série sont cherchés, avec une tolérance aux fautes).</p>
+<p class="rien">Aucun équipement ne correspond à « {{ filtres.imm }} ». Vérifiez la saisie (l'immatriculation et le n° de série sont cherchés, avec une tolérance aux fautes).</p>
 {% endif %}
 {% if engins %}
 <table>
   <thead>
     <tr>
-      <th>ID BMO</th><th>Engin</th><th>Marque / Modèle</th><th>Immat.</th><th>Famille</th>
+      <th>ID BMO</th><th>Équipement</th><th>Marque / Modèle</th><th>Immat.</th><th>Famille</th>
       <th>Unité de Production (UP) / Agence</th><th>Statut</th><th>État</th><th>Compteur</th>
     </tr>
   </thead>
@@ -113,6 +117,6 @@
   </tbody>
 </table>
 {% else %}
-<p class="rien">Aucun engin ne correspond. Ajoutez un engin ou modifiez les filtres.</p>
+<p class="rien">Aucun équipement ne correspond. Ajoutez un équipement ou modifiez les filtres.</p>
 {% endif %}
 {% endblock %}

@@ -40,6 +40,13 @@ except ImportError:
                 "Lancez Lancer_BMO_2.0.bat pour voir le message complet.")
         raise
 
+import webbrowser
+from demarrage import ecrire_page_demarrage
+
+page = ecrire_page_demarrage()
+if page:
+    webbrowser.open(page.as_uri())
+
 from database import DB_PATH, init_db, sauvegarde_quotidienne, get_db
 from app import app, arreter_instance_precedente, ouvrir_navigateur_quand_pret
 

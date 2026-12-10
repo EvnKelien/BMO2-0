@@ -13,8 +13,9 @@
   <a class="logo" href="{{ url_for('accueil') }}"><img class="logo-icone" src="{{ url_for('icone_bmo') }}" alt=""> BMO 2.0</a>
   <nav>
     <a href="{{ url_for('accueil') }}" {% if request.endpoint == 'accueil' %}class="actif"{% endif %}>Accueil</a>
-    <a href="{{ url_for('engins') }}" {% if request.endpoint and request.endpoint.startswith('engin') %}class="actif"{% endif %}>Engins</a>
+    <a href="{{ url_for('engins') }}" {% if request.endpoint and request.endpoint.startswith('engin') %}class="actif"{% endif %}>Équipements</a>
     <a href="{{ url_for('interventions') }}" {% if request.endpoint and request.endpoint.startswith('intervention') %}class="actif"{% endif %}>Interventions</a>
+    <a href="{{ url_for('sinistres') }}" {% if request.endpoint and request.endpoint.startswith('sinistre') %}class="actif"{% endif %}>Sinistres</a>
     {% if courant and courant.admin %}
     <a href="{{ url_for('referentiels') }}" {% if request.endpoint and request.endpoint.startswith('referentiel') %}class="actif"{% endif %}>Référentiels</a>
     <a href="{{ url_for('utilisateurs') }}" {% if request.endpoint == 'utilisateurs' %}class="actif"{% endif %}>Utilisateurs</a>
@@ -22,8 +23,9 @@
     {% endif %}
     <div class="exports">
       <span>Export :</span>
-      <a href="{{ url_for('export', quoi='engins') }}">Engins (CSV)</a>
+      <a href="{{ url_for('export', quoi='engins') }}">Équipements (CSV)</a>
       <a href="{{ url_for('export', quoi='interventions') }}">Interventions (CSV)</a>
+      <a href="{{ url_for('export', quoi='sinistres') }}">Sinistres (CSV)</a>
     </div>
   </nav>
   {% if courant %}
@@ -42,7 +44,7 @@
   {% endwith %}
   {% block contenu %}{% endblock %}
 </main>
-<footer>BMO 2.0 (version {{ version }}) — gestion locale du parc d'engins (inspirée de la base BMO)</footer>
+<footer>BMO 2.0 (version {{ version }}) — gestion locale du parc d'équipements (inspirée de la base BMO)</footer>
 <script>
 /* Anti double-envoi : le bouton est désactivé dès que le formulaire part. */
 document.addEventListener('submit', function (e) {

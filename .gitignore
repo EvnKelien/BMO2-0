@@ -4,3 +4,4 @@ bmo2.db
 *.db.avant-import
 sauvegardes/
 journal.txt
+pieces_sinistres/
