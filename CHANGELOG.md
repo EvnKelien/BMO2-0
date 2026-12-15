@@ -580,3 +580,33 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
     des tuiles — cause probable de la carte qui s'affichait mal ;
   - politique de sécurité interne (CSP) ajustée en conséquence : seule la
     source officielle des tuiles est autorisée.
+
+## Version 2.1.2 — 15/12/2026 — Procédure d'installation de la fiche terrain via le gestionnaire de fichiers
+
+**Contexte** — Sur un téléphone Android, le bouton « Ajouter à l'écran
+d'accueil » du navigateur (Chrome) est **grisé** pour un fichier local
+(`file://`) : il était donc impossible d'installer la fiche terrain comme
+une appli par la méthode décrite jusqu'ici. La méthode qui fonctionne,
+validée sur le terrain, passe par le **gestionnaire de fichiers** du
+téléphone.
+
+**Modifié**
+- Page « Mode déconnecté » (`terrain.html`) :
+  - étape 1 de la procédure : l'astuce « menu ⋮ du navigateur » est
+    remplacée par la méthode validée — ouvrir l'appli « Fichiers » du
+    téléphone, appuyer longuement sur `bmo-terrain.html` (dans
+    Téléchargements), choisir « Ajouter à l'écran d'accueil » ou
+    « Raccourci » ; l'icône créée ouvre directement la fiche (avec la
+    précision que l'option du navigateur reste grisée pour un fichier
+    local) ;
+  - carte « 1. Générer la fiche terrain » : la mention « s'installe comme
+    une appli » est reformulée en « un raccourci peut être posé sur
+    l'écran d'accueil du mobile » avec renvoi à l'étape 1.
+- Fiche terrain (`fiche_terrain.py`, onglet agent) : la consigne
+  d'installation, désormais inexacte, est corrigée avec la même méthode
+  (appli « Fichiers » → appui long sur `bmo-terrain.html` → « Ajouter à
+  l'écran d'accueil » / « Raccourci ») ; le rappel « remplacez l'ancienne
+  fiche au même endroit (même nom de fichier) » est conservé.
+
+Aucun changement fonctionnel : la fiche, la feuille Excel et le
+rapatriement fonctionnent à l'identique.

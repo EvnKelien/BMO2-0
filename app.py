@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.1.2"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024

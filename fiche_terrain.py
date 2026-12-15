@@ -209,9 +209,12 @@ input:disabled, select:disabled, textarea:disabled { background:#eef0ee; color:#
   nom apparaîtra dans BMO sur chaque saisie rapatriée).</p>
   <label>Je saisis en tant que
     <select id="agent"></select></label>
-  <p class="avert">Installez la fiche comme une appli : menu ⋮ du navigateur
-  → « Ajouter à l'écran d'accueil ». Les saisies restent enregistrées dans le
-  téléphone, même hors réseau, même si vous fermez la page. Quand vous
+  <p class="avert">Installez la fiche sur l'écran d'accueil : ouvrez l'appli
+  « Fichiers » du téléphone, appuyez longuement sur le fichier
+  <strong>bmo-terrain.html</strong>, puis choisissez « Ajouter à l'écran d'accueil »
+  ou « Raccourci » (l'option du navigateur ne fonctionne pas pour un
+  fichier local). Les saisies restent enregistrées dans le téléphone,
+  même hors réseau, même si vous fermez la page. Quand vous
   recevez une nouvelle fiche, exportez d'abord votre fichier d'échange,
   puis remplacez l'ancienne fiche par la nouvelle <strong>au même
   endroit</strong> (même nom de fichier) : votre icône continuera de
