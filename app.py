@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.1.3"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -2198,7 +2198,8 @@ def engins_pour_terrain(db, atx, familles=None):
     dernier relevé de compteur connu. `familles` (IDs FAM_ID) limite aux
     familles indiquées — utilisé par la feuille Excel de relevés."""
     sql = ("SELECT BMO.ID, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT, "
-           "BMO.BMO_SERIE, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE, "
+           "BMO.BMO_SERIE, BMO.BMO_SITE, FAMILLE.FAM_LIBELLE, "
+           "SOUS_FAMILLE.SFA_LIBELLE, "
            "STATUT.STA_LIBELLE, UNITE.UNI_LIBELLE, "
            "(" + DERNIER_RELEVE + ") AS DERNIER_HC, "
            "(" + DERNIERE_DATE_RELEVE + ") AS DERNIERE_DATE "
@@ -2235,7 +2236,7 @@ def terrain_fiche():
             "immat": ligne["BMO_IMMAT"] or "", "serie": ligne["BMO_SERIE"] or "",
             "fam": ligne["FAM_LIBELLE"] or "Famille inconnue",
             "sfa": ligne["SFA_LIBELLE"] or "", "sta": ligne["STA_LIBELLE"] or "—",
-            "up": ligne["UNI_LIBELLE"] or "—",
+            "up": ligne["UNI_LIBELLE"] or "—", "site": ligne["BMO_SITE"] or "—",
             "dernier_compteur": ligne["DERNIER_HC"],
             "derniere_date": (ligne["DERNIERE_DATE"] or "")[:10]})
     agents = []
@@ -2273,15 +2274,16 @@ def terrain_excel():
     db = get_db()
     ws = openpyxl.Workbook().active
     ws.title = "Relevés"
-    ws.append(["ID BMO", "Famille", "Sous-famille", "Immatriculation",
-               "Marque / Modèle", "Statut", "Date du dernier relevé",
-               "Dernier compteur (heures)", "Nouveau compteur (heures)",
-               "Date du relevé", "Commentaire"])
+    ws.append(["ID BMO", "Famille", "Sous-famille", "UP", "Site",
+               "Immatriculation", "Marque / Modèle", "Statut",
+               "Date du dernier relevé", "Dernier compteur (heures)",
+               "Nouveau compteur (heures)", "Date du relevé", "Commentaire"])
     for cellule in ws[1]:
         cellule.font = Font(bold=True)
     for ligne in engins_pour_terrain(db, filtre_atx(), FAMILLES_RELEVE):
         ws.append([f"{ligne['ID']:06d}", ligne["FAM_LIBELLE"] or "",
-                   ligne["SFA_LIBELLE"] or "", ligne["BMO_IMMAT"] or "",
+                   ligne["SFA_LIBELLE"] or "", ligne["UNI_LIBELLE"] or "",
+                   ligne["BMO_SITE"] or "", ligne["BMO_IMMAT"] or "",
                    ((ligne["BMO_MAR"] or "") + " " + (ligne["BMO_MOD"] or "")).strip(),
                    ligne["STA_LIBELLE"] or "", (ligne["DERNIERE_DATE"] or "")[:10],
                    ligne["DERNIER_HC"], None, None, None])
@@ -2318,21 +2320,38 @@ def _charger_echange(octets, nom):
             return [], ("Cette feuille Excel n'a pas été générée par BMO "
                         "(marqueur manquant).")
         feuille = classeur["Relevés"]
+        # v2.1.3 : les colonnes sont repérées par leur TITRE (et non plus par
+        # leur numéro) : la feuille a gagné les colonnes « UP » et « Site »,
+        # et un ancien fichier 11 colonnes reste ainsi importable.
+        titres = {}
+        for col in range(1, feuille.max_column + 1):
+            t = str(feuille.cell(1, col).value or "").strip()
+            if t and t not in titres:
+                titres[t] = col
+        try:
+            col_id = titres["ID BMO"]
+            col_val = titres["Nouveau compteur (heures)"]
+            col_date = titres["Date du relevé"]
+            col_com = titres["Commentaire"]
+        except KeyError:
+            return [], ("Feuille de relevés incomplète : colonnes attendues "
+                        "absentes (ID BMO, Nouveau compteur (heures), "
+                        "Date du relevé, Commentaire).")
         saisies = []
         for rang in range(2, feuille.max_row + 1):
-            id_bmo = str(feuille.cell(rang, 1).value or "").strip()
+            id_bmo = str(feuille.cell(rang, col_id).value or "").strip()
             if not id_bmo:
                 continue
-            valeur = feuille.cell(rang, 9).value
+            valeur = feuille.cell(rang, col_val).value
             if valeur is None or str(valeur).strip() == "":
                 continue
             try:
                 engin = int(float(id_bmo))
             except (TypeError, ValueError):
                 continue
-            date = (str(feuille.cell(rang, 10).value or "").strip()[:10]
+            date = (str(feuille.cell(rang, col_date).value or "").strip()[:10]
                     or datetime.now().strftime("%Y-%m-%d"))
-            commentaire = str(feuille.cell(rang, 11).value or "").strip()
+            commentaire = str(feuille.cell(rang, col_com).value or "").strip()
             cle = f"xls|{engin}|{date}|{valeur}|{commentaire}"
             saisies.append({
                 "uuid": hashlib.md5(cle.encode("utf-8")).hexdigest(),

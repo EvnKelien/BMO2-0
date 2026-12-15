@@ -110,6 +110,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9ecfb2; border-c
 .formulaire { background: var(--carte); border-radius: 10px; padding: 20px 22px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .formulaire .ligne { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .formulaire label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #4c5a52; font-weight: 600; }
+/* v2.1.3 : libellé purement textuel (pas de champ dessous) — sans cette
+   règle, l'affichage en colonne éparpille texte et extraits <code> sur
+   plusieurs lignes. */
+.formulaire label.sur-ligne { display: block; }
 .formulaire .pleine { grid-column: 1 / -1; }
 .formulaire .actions-bas { display: flex; gap: 10px; margin-top: 8px; }
 
@@ -140,6 +144,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9ecfb2; border-c
 .menu-coches-liste .coche { display: flex; align-items: center; gap: 7px; padding: 5px 4px; font-size: 13.5px; cursor: pointer; border-radius: 5px; }
 .menu-coches-liste .coche:hover { background: #f2f6f2; }
 .menu-coches-liste .coche input { width: auto; }
+/* v2.1.3 : sans cette règle, le `display: flex` ci-dessus l'emporte sur
+   l'attribut `hidden` posé par menu.js — les sous-familles hors familles
+   cochées restaient donc affichées. */
+.menu-coches-liste .coche[hidden] { display: none; }
 
 /* v2.0.3 : bouton rouge « Déclarer un sinistre » en en-tête de fiche équipement */
 .sinistre-alerte { background: var(--rouge); color: #fff; font-size: 14px; padding: 6px 14px; vertical-align: middle; margin-left: 10px; }

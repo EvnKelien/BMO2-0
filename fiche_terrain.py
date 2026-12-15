@@ -366,7 +366,8 @@ function majResultats(zone) {
     var b = document.createElement("button");
     b.type = "button";
     b.textContent = e.idbmo + " — " + e.titre + (e.immat ? " — " + e.immat : "")
-      + " (" + e.fam + (e.sfa ? " / " + e.sfa : "") + ")";
+      + " (" + e.fam + (e.sfa ? " / " + e.sfa : "")
+      + (e.site && e.site !== "—" ? " — site " + e.site : "") + ")";
     b.addEventListener("click", function () { selectionner(zone, e); });
     liste.appendChild(b);
   });
@@ -378,7 +379,9 @@ function infoChoisi(e) {
     : e.dernier_compteur + " h le " + e.derniere_date;
   return "✔ <strong>" + e.idbmo + "</strong> — " + e.titre
     + (e.immat ? " — " + e.immat : "") + " — " + e.fam + (e.sfa ? " / " + e.sfa : "")
-    + " — " + e.sta + " — " + e.up + "<br>Dernier compteur : " + dernier
+    + " — " + e.sta + " — " + e.up
+    + (e.site && e.site !== "—" ? " — site " + e.site : "")
+    + "<br>Dernier compteur : " + dernier
     + "<br><small>(cliquez ici pour changer d'équipement)</small>";
 }
 

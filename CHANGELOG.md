@@ -610,3 +610,36 @@ téléphone.
 
 Aucun changement fonctionnel : la fiche, la feuille Excel et le
 rapatriement fonctionnent à l'identique.
+
+## Version 2.1.3 — 15/12/2026 — Filtrage des sous-familles (vrai correctif), UP et Site dans les relevés
+
+**Corrigé**
+- **Filtrage des sous-familles sur la page Équipements** — le vrai bug,
+  présent depuis la 2.0.3 : la règle de style qui met en forme les lignes
+  du panneau (`display: flex`) était plus forte que l'attribut `hidden`
+  posé par le JavaScript ; les sous-familles hors familles cochées
+  restaient donc affichées (« on y voit tout »). Une règle explicite
+  `.menu-coches-liste .coche[hidden] { display: none; }` rétablit le
+  masquage. (Les tests automatisés ne chargeant pas la feuille de style,
+  ce conflit n'avait jamais pu être détecté — un contrôle statique le
+  couvre désormais.)
+- **Libellé du rapatriement** « Fichier d'échange (.bmo ou .xlsx) » qui
+  s'éparpillait sur 4 lignes : le réglage « colonne » des libellés de
+  formulaire poussait chaque extrait `.bmo` / `.xlsx` sur sa propre ligne.
+  Nouvelle classe `sur-ligne` (affichage normal) appliquée à ce libellé,
+  seul de l'application à contenir des extraits « code ».
+
+**Modifié**
+- **Feuille Excel de relevés de compteurs** (mode déconnecté) : deux
+  colonnes d'information ajoutées après « Sous-famille » — **UP**
+  (unité de rattachement) et **Site** (champ site de la fiche
+  équipement) ; la feuille passe de 11 à 13 colonnes, les deux nouvelles
+  sont pré-remplies et ne se saisissent pas. En cohérence, l'import au
+  rapatriement repère désormais les colonnes **par leur titre** et non
+  plus par leur numéro : un ancien fichier 11 colonnes déjà rempli reste
+  importable sans modification.
+- **Fiche terrain HTML** : chaque équipement embarque désormais son UP
+  (déjà affiché) **et son site** ; le site apparaît dans les lignes de
+  résultats de recherche (« … — site XXX ») et dans la bande verte de
+  l'équipement sélectionné, pour les 3 zones (Compteur, Intervention,
+  Sinistre). L'agent vérifie d'un coup d'œil l'unité avant de saisir.
