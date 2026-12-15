@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block titre %}Rapatriement — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>📥 Vérification avant import</h1>
+  <a class="bouton secondaire" href="{{ url_for('terrain') }}">Annuler</a>
+</div>
+
+<p>
+  <span class="badge vert">{{ ok }} à importer</span>
+  <span class="badge orange">{{ conflits }} à vérifier</span>
+  <span class="badge gris">{{ doublons }} doublon(s) ignoré(s)</span>
+</p>
+
+{% if ok == 0 %}
+<div class="bandeau-alerte">Aucune ligne à importer : toutes les saisies sont
+des doublons ou des lignes à corriger. Vous pouvez annuler, corriger le fichier
+d'origine et recommencer.</div>
+{% endif %}
+
+<form class="formulaire" method="post"
+      action="{{ url_for('terrain_rapatrier_confirmer') }}">
+  <input type="hidden" name="fichier_b64" value="{{ fichier_b64 }}">
+  <input type="hidden" name="fichier_nom" value="{{ fichier_nom }}">
+  <table>
+    <thead><tr><th>Importer</th><th>Type</th><th>Équipement</th><th>Détail</th>
+        <th>Saisi par</th><th>État</th></tr></thead>
+    <tbody>
+      {% for l in lignes %}
+      <tr {% if l.etat != 'ok' %}style="opacity:.75"{% endif %}>
+        <td>
+          {% if l.etat == 'ok' %}
+          <input type="checkbox" name="choisir" value="{{ loop.index0 }}" checked>
+          {% else %}
+          <input type="checkbox" disabled>
+          {% endif %}
+        </td>
+        <td>{{ {'compteur': 'Compteur', 'intervention': 'Intervention',
+                'sinistre': 'Sinistre'}.get(l.type, l.type) }}</td>
+        <td>{{ l.engin or '—' }}</td>
+        <td>{{ l.libelle or '—' }}
+          {% if l.message %}<br><small class="texte-alerte">{{ l.message }}</small>{% endif %}
+        </td>
+        <td>{{ l.agent|qui }}</td>
+        <td>
+          {% if l.etat == 'ok' %}<span class="badge vert">OK</span>
+          {% elif l.etat == 'doublon' %}<span class="badge gris">Doublon</span>
+          {% else %}<span class="badge orange">À vérifier</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if ok %}
+  <button class="bouton" type="submit">Importer les {{ ok }} ligne(s) cochée(s)</button>
+  {% endif %}
+</form>
+{% endblock %}

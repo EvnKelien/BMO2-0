@@ -272,6 +272,15 @@ CREATE TABLE IF NOT EXISTS SINISTRE_PJ (
     PJ_LDAP TEXT
 );
 
+-- v2.1.0 : mode déconnecté — n° unique des saisies déjà rapatriées depuis
+-- une fiche terrain (empêche d'importer deux fois le même fichier).
+CREATE TABLE IF NOT EXISTS TERRAIN_IMPORT (
+    UUID TEXT PRIMARY KEY,
+    TYPE TEXT,
+    RAPATRIE_LE TEXT,
+    RAPATRIE_PAR TEXT
+);
+
 CREATE TABLE IF NOT EXISTS T_BMO_HISTO_STATUT (
     HIS_ID INTEGER PRIMARY KEY AUTOINCREMENT,
     BMO_ID INTEGER REFERENCES BMO(ID),

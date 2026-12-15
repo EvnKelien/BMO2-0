@@ -346,6 +346,37 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
 
+## Version 2.1.0 — 12/12/2026 — Mode déconnecté : fiche terrain mobile, feuille Excel de compteurs, rapatriement, vue utilisateur de test
+
+**Ajouté**
+- **Page « Mode déconnecté »** (bouton dans la barre du haut, ouverte à tous)
+  : la procédure en 4 étapes, la génération des fichiers et le rapatriement
+  au même endroit.
+- **Fiche terrain hors-ligne** : un fichier HTML autonome à transférer sur le
+  téléphone (mail, messagerie). Il embarque les données du parc (ID BMO,
+  marque/modèle, immatriculation, catégorie, statut, UP, dernier relevé de
+  compteur), les référentiels et la liste des agents. Trois onglets de saisie
+  : **compteur**, **intervention**, **sinistre complet** (mêmes champs que
+  l'application, protocole incendie inclus). Les saisies restent dans le
+  téléphone (hors réseau) et un bouton produit le fichier d'échange `.bmo`.
+- **Feuille Excel de relevés de compteurs** : ID BMO, familles, sous-familles,
+  immatriculations, statuts, dernier compteur et sa date, colonne vide
+  « Nouveau compteur (heures) », colonnes optionnelles « Date du relevé » et
+  « Commentaire ».
+- **Rapatriement contrôlé** (ouvert à tous) : glisser le fichier `.bmo` ou
+  `.xlsx` → récapitulatif ligne à ligne (à importer / doublons ignorés /
+  anomalies signalées en orange et **non importées**) → import après
+  validation. Anti-doublon par n° unique, contrôle des équipements (existence
+  et périmètre d'agence), cohérence des compteurs (jamais de retour en
+  arrière, jamais d'écrasement silencieux), traçabilité complète : chaque
+  ligne importée est enregistrée au nom de l'agent qui l'a saisie, avec la
+  date de rapatriement.
+- **Vue utilisateur de test (admins)** : bouton « 👁 Vue utilisateur » dans la
+  barre du haut → l'application s'affiche comme pour un agent (fonctions
+  d'administration masquées), mais **tout le parc reste visible** ; un
+  bandeau permanent permet de revenir aux droits admin. Pure réduction de
+  droits, sans changement d'identité.
+
 ## Version 2.0.6 — 11/12/2026 — Cartes « Engins » de l'accueil et 2 cartes pour l'administrateur
 
 **Modifié**

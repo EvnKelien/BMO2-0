@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block titre %}Mode déconnecté — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>📴 Mode déconnecté</h1>
+</div>
+
+<div class="bandeau-alerte">
+  Saisir des informations <strong>sans réseau</strong> (téléphone en forêt, PC
+  hors du partage) puis <strong>rapatrier</strong> les données dans BMO au
+  retour. Deux outils au choix : la <strong>fiche terrain</strong> (mobile,
+  complète) ou la <strong>feuille Excel</strong> (relevés de compteurs). Dans
+  tous les cas la base ne bouge pas : rien n'est importé sans contrôle, et
+  chaque ligne est tracée au nom de la personne qui l'a saisie.
+</div>
+
+<h2>La procédure en 4 étapes</h2>
+<ol class="procedure">
+  <li><strong>Chez vous / au bureau</strong> — cliquez sur l'un des deux boutons
+    de génération ci-dessous. Le fichier se télécharge. Envoyez-le sur le
+    téléphone (par mail ou messagerie) : c'est un simple fichier, il s'ouvre
+    dans le navigateur ou dans Excel.</li>
+  <li><strong>Sur le terrain (sans réseau)</strong> — ouvrez la fiche dans le
+    navigateur du téléphone, indiquez qui saisit, puis enregistrez vos relevés
+    de compteur, interventions et sinistres. Tout reste enregistré dans le
+    téléphone, même si vous fermez la page. Avec Excel : remplissez la colonne
+    « Nouveau compteur (heures) » des engins concernés.</li>
+  <li><strong>Au retour</strong> — dans la fiche, appuyez sur « Générer le
+    fichier d'échange » et envoyez-vous le fichier <code>.bmo</code> par mail
+    (ou déposez-le sur le partage). Pour Excel : enregistrez la feuille
+    complétée.</li>
+  <li><strong>Dans BMO</strong> — revenez sur cette page et glissez le fichier
+    dans la zone de rapatriement ci-dessous. BMO vérifie chaque ligne, signale
+    les anomalies en orange, puis importe ce que vous validez.</li>
+</ol>
+
+<div class="cartes">
+  <a class="carte lien" href="{{ url_for('terrain_fiche') }}">
+    <div class="valeur" style="font-size:26px">📋</div>
+    <div class="libelle"><strong>1. Générer la fiche terrain</strong> — pour le
+    téléphone : compteurs, interventions et sinistres complets. Fonctionne
+    sans réseau, sans installation.</div>
+  </a>
+  <a class="carte lien" href="{{ url_for('terrain_excel') }}">
+    <div class="valeur" style="font-size:26px">📊</div>
+    <div class="libelle"><strong>1 bis. Générer la feuille de relevés
+    (Excel)</strong> — ID BMO, catégories, immatriculations, statuts, dernier
+    compteur ; une colonne vide à remplir.</div>
+  </a>
+</div>
+
+<h2>Rapatrier un fichier d'échange</h2>
+<form class="formulaire" method="post"
+      action="{{ url_for('terrain_rapatrier') }}"
+      enctype="multipart/form-data">
+  <div class="ligne">
+    <div class="champ">
+      <label for="fichier">Fichier d'échange (fiche terrain <code>.bmo</code>
+        ou feuille de relevés <code>.xlsx</code>)</label>
+      <input type="file" id="fichier" name="fichier" accept=".bmo,.xlsx" required>
+    </div>
+  </div>
+  <button class="bouton" type="submit">Vérifier le fichier</button>
+  <p><small>Le fichier est d'abord contrôlé : rien n'est importé avant votre
+  confirmation. Un même fichier ne peut pas être importé deux fois.</small></p>
+</form>
+
+<details class="aide-depliable">
+  <summary>Ce que BMO vérifie au rapatriement</summary>
+  <ul>
+    <li>l'équipement existe et est dans votre périmètre (règle d'agence
+      habituelle) ;</li>
+    <li>les valeurs sont plausibles : un compteur ne peut pas revenir en
+      arrière, les coûts et heures sont bornés ;</li>
+    <li>les doublons sont ignorés (fichier déjà rapatrié, relevé identique déjà
+      en base) ;</li>
+    <li>les lignes en anomalie sont <strong>signalées en orange et non
+      importées</strong> — rien n'est jamais écrasé en silence ;</li>
+    <li>chaque ligne importée est enregistrée au nom de la personne qui l'a
+      saisie, avec la date de rapatriement.</li>
+  </ul>
+</details>
+{% endblock %}

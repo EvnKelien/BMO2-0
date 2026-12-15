@@ -21,8 +21,10 @@ if __name__ == "__main__":
     if _page_demarrage:
         PAGE_DEMARRAGE_OUVERTE = bool(webbrowser.open(_page_demarrage.as_uri()))
 
+import base64
 import csv
 import getpass
+import hashlib
 import html
 import io
 import json
@@ -48,9 +50,10 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
 
 from database import DB_PATH, get_db as ouvrir_connexion
 from database import dossier_pj, init_db, sauvegarde_quotidienne
+from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.0.6"
+APP_VERSION = "2.1.0"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -141,6 +144,13 @@ def utilisateur_courant():
              "tout": ligne["VISIBILITE"] == "tout"}
     else:
         u = None
+    # v2.1.0 : vue de test « utilisateur » pour les administrateurs. L'admin
+    # garde la vue de TOUT le parc (tout = True) mais perd les fonctions
+    # réservées aux admins (admin = False), comme convenu.
+    if u is not None and u["admin"] and session.get("vue_utilisateur"):
+        u = dict(u)
+        u["admin"] = False
+        u["vue_test"] = True
     g.utilisateur = u
     return u
 
@@ -307,6 +317,29 @@ def refuser_double_envoi(url_retour):
     flash("Ce formulaire a deja ete envoye (ou la page a expire). "
           "La saisie a ete ignoree.", "erreur")
     return redirect(url_retour)
+
+
+@app.route("/vue-utilisateur", methods=["POST"])
+def activer_vue_utilisateur():
+    """v2.1.0 : bascule temporaire « vue utilisateur » pour les admins.
+    Uniquement une RÉDUCTION de droits (jamais une élévation) : l'admin voit
+    tout le parc mais perd les fonctions réservées aux admins, pour vérifier
+    ce que voit un agent. Revenir : bouton du bandeau ou /vue-admin."""
+    exiger_admin()
+    session["vue_utilisateur"] = True
+    flash("Vue utilisateur activée : vous voyez tout le parc, comme un agent "
+          "sans les fonctions d'administration. Le bandeau en haut permet de "
+          "revenir.", "ok")
+    return redirect(url_for("accueil"))
+
+
+@app.route("/vue-admin", methods=["POST"])
+def revenir_vue_admin():
+    if utilisateur_courant() is None:
+        abort(403)
+    session.pop("vue_utilisateur", None)
+    flash("Vous retrouvez vos droits d'administrateur.", "ok")
+    return redirect(url_for("accueil"))
 
 
 @app.route("/quitter", methods=["POST"])
@@ -592,7 +625,8 @@ def injecter_options():
 def injecter_utilisateur():
     return {"courant": utilisateur_courant(), "version": APP_VERSION,
             "jeton_formulaire": jeton_formulaire,
-            "FAMILLES_SUIVIES": FAMILLES_SUIVIES}
+            "FAMILLES_SUIVIES": FAMILLES_SUIVIES,
+            "vue_test": bool(session.get("vue_utilisateur"))}
 
 
 def referentiel_existant(slug):
@@ -2140,6 +2174,419 @@ def utilisateurs():
            ORDER BY U.USR_NOM""").fetchall()
     return render_template("utilisateurs.html", lignes=lignes,
                            admin_initiaux=ADMIN_INITIAUX)
+
+
+# ------------------------------------------------------------ mode déconnecté
+# Saisie hors connexion (téléphone, forêt) : une fiche terrain HTML autonome
+# et une feuille Excel de relevés de compteurs sont générées depuis BMO ;
+# les saisies reviennent sous forme de fichier d'échange (.bmo ou .xlsx) et
+# sont rapatriées ici avec contrôle, anti-doublon et traçabilité.
+
+@app.route("/terrain")
+def terrain():
+    return render_template("terrain.html")
+
+
+def engins_pour_terrain(db, atx):
+    """Équipements embarqués dans la fiche terrain et la feuille Excel :
+    tout le parc visible (règle ATX), hors équipements sortis, avec le
+    dernier relevé de compteur connu."""
+    sql = ("SELECT BMO.ID, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT, "
+           "BMO.BMO_SERIE, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE, "
+           "STATUT.STA_LIBELLE, UNITE.UNI_LIBELLE, "
+           "(" + DERNIER_RELEVE + ") AS DERNIER_HC, "
+           "(" + DERNIERE_DATE_RELEVE + ") AS DERNIERE_DATE "
+           "FROM BMO "
+           "LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID "
+           "LEFT JOIN SOUS_FAMILLE ON SOUS_FAMILLE.SFA_ID = BMO.SFA_ID "
+           "LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID "
+           "LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID "
+           "WHERE 1=1")
+    sql += " AND UNITE.ATX_ID = ?" if atx is not None else ""
+    sql += (""" AND (BMO.STA_ID IS NULL OR BMO.STA_ID NOT IN
+                 (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))
+             ORDER BY COALESCE(FAMILLE.FAM_LIBELLE, ''), BMO.BMO_MAR, BMO.BMO_MOD""")
+    params = ([atx] if atx is not None else []) + [STATUT_SORTIE]
+    return db.execute(sql, params).fetchall()
+
+
+@app.route("/terrain/fiche")
+def terrain_fiche():
+    db = get_db()
+    atx = filtre_atx()
+    engins = []
+    for ligne in engins_pour_terrain(db, atx):
+        titre = " ".join(x for x in (ligne["BMO_MAR"], ligne["BMO_MOD"]) if x) \
+            or f"Équipement {ligne['ID']}"
+        engins.append({
+            "id": ligne["ID"], "idbmo": f"{ligne['ID']:06d}", "titre": titre,
+            "immat": ligne["BMO_IMMAT"] or "", "serie": ligne["BMO_SERIE"] or "",
+            "fam": ligne["FAM_LIBELLE"] or "Famille inconnue",
+            "sfa": ligne["SFA_LIBELLE"] or "", "sta": ligne["STA_LIBELLE"] or "—",
+            "up": ligne["UNI_LIBELLE"] or "—",
+            "dernier_compteur": ligne["DERNIER_HC"],
+            "derniere_date": (ligne["DERNIERE_DATE"] or "")[:10]})
+    agents = []
+    vus = set()
+    for ligne in db.execute("""SELECT USR_LDAP, USR_NOM, USR_PRENOM, USR_NOM_COMPLET
+                               FROM USER ORDER BY USR_NOM"""):
+        ldap = (ligne["USR_LDAP"] or "").strip()
+        nom = (ligne["USR_NOM_COMPLET"]
+               or " ".join(x for x in (ligne["USR_PRENOM"], ligne["USR_NOM"]) if x)
+               or ldap)
+        if ldap and ldap.lower() not in vus:
+            agents.append({"ldap": ldap, "nom": nom})
+            vus.add(ldap.lower())
+    for ldap in sorted(ADMIN_INITIAUX):
+        if ldap.lower() not in vus:
+            agents.append({"ldap": ldap, "nom": ldap})
+    types = [{"id": t["TYP_ID"], "libelle": t["TYP_LIBELLE"]}
+             for t in options("types_intervention")]
+    perimetre = "toutes les données" if atx is None else f"agence {atx}"
+    html = construire_fiche({
+        "version_fiche": VERSION_FICHE, "app_version": APP_VERSION,
+        "generee_le": now(), "perimetre": perimetre, "agents": agents,
+        "types_intervention": types, "engins": engins})
+    return Response(html, mimetype="text/html", headers={
+        "Content-Disposition":
+            f'attachment; filename="fiche-terrain-{datetime.now():%Y-%m-%d}.html"'})
+
+
+@app.route("/terrain/excel")
+def terrain_excel():
+    import openpyxl
+    from openpyxl.styles import Font
+    db = get_db()
+    ws = openpyxl.Workbook().active
+    ws.title = "Relevés"
+    ws.append(["ID BMO", "Famille", "Sous-famille", "Immatriculation",
+               "Marque / Modèle", "Statut", "Date du dernier relevé",
+               "Dernier compteur (heures)", "Nouveau compteur (heures)",
+               "Date du relevé", "Commentaire"])
+    for cellule in ws[1]:
+        cellule.font = Font(bold=True)
+    for ligne in engins_pour_terrain(db, filtre_atx()):
+        ws.append([f"{ligne['ID']:06d}", ligne["FAM_LIBELLE"] or "",
+                   ligne["SFA_LIBELLE"] or "", ligne["BMO_IMMAT"] or "",
+                   ((ligne["BMO_MAR"] or "") + " " + (ligne["BMO_MOD"] or "")).strip(),
+                   ligne["STA_LIBELLE"] or "", (ligne["DERNIERE_DATE"] or "")[:10],
+                   ligne["DERNIER_HC"], None, None, None])
+    marqueur = ws.parent.create_sheet("BMO")
+    marqueur["A1"] = "BMO_RELEVE_COMPTEURS"
+    marqueur["A2"] = APP_VERSION
+    marqueur["A3"] = now()
+    marqueur.sheet_state = "hidden"
+    flux = io.BytesIO()
+    ws.parent.save(flux)
+    flux.seek(0)
+    return send_file(
+        flux, as_attachment=True,
+        download_name=f"releve-compteurs-{datetime.now():%Y-%m-%d}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument"
+                 ".spreadsheetml.sheet")
+
+
+def _charger_echange(octets, nom):
+    """Lit un fichier d'échange : .bmo (JSON d'une fiche terrain) ou .xlsx
+    (feuille de relevés de compteurs complétée). Renvoie (saisies, erreur)."""
+    nom = (nom or "").lower()
+    try:
+        if nom.endswith(".bmo"):
+            contenu = json.loads(octets.decode("utf-8"))
+            if not isinstance(contenu, dict) or not isinstance(
+                    contenu.get("saisies"), list):
+                return [], ("Ce fichier n'est pas une fiche terrain BMO "
+                            "valide.")
+            return contenu["saisies"], None
+        import openpyxl
+        classeur = openpyxl.load_workbook(io.BytesIO(octets), data_only=True)
+        if "BMO" not in classeur.sheetnames:
+            return [], ("Cette feuille Excel n'a pas été générée par BMO "
+                        "(marqueur manquant).")
+        feuille = classeur["Relevés"]
+        saisies = []
+        for rang in range(2, feuille.max_row + 1):
+            id_bmo = str(feuille.cell(rang, 1).value or "").strip()
+            if not id_bmo:
+                continue
+            valeur = feuille.cell(rang, 9).value
+            if valeur is None or str(valeur).strip() == "":
+                continue
+            try:
+                engin = int(float(id_bmo))
+            except (TypeError, ValueError):
+                continue
+            date = (str(feuille.cell(rang, 10).value or "").strip()[:10]
+                    or datetime.now().strftime("%Y-%m-%d"))
+            commentaire = str(feuille.cell(rang, 11).value or "").strip()
+            cle = f"xls|{engin}|{date}|{valeur}|{commentaire}"
+            saisies.append({
+                "uuid": hashlib.md5(cle.encode("utf-8")).hexdigest(),
+                "type": "compteur", "agent": ldap_courant(),
+                "data": {"engin": engin, "date": date, "valeur": valeur,
+                         "commentaire": commentaire}})
+        return saisies, None
+    except Exception:
+        journaliser(f"Fichier d'échange illisible ({nom})")
+        return [], ("Le fichier n'a pas pu être lu. Vérifiez qu'il s'agit "
+                    "bien d'un fichier généré par BMO (.bmo ou .xlsx).")
+
+
+def _engin_visible(db, atx, engin_id):
+    sql = ("""SELECT BMO.ID, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT,
+                     FAMILLE.FAM_LIBELLE
+              FROM BMO
+              LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+              LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID
+              WHERE BMO.ID = ?""")
+    sql += " AND UNITE.ATX_ID = ?" if atx is not None else ""
+    params = [engin_id] + ([atx] if atx is not None else [])
+    return db.execute(sql, params).fetchone()
+
+
+def analyser_saisie(db, atx, saisie, deja):
+    """Contrôle une saisie d'échange avant import : équipement visible,
+    valeurs plausibles, doublon, conflit. Renvoie une ligne de récapitulatif
+    {etat: ok|doublon|conflit, message, ...}."""
+    uuid = str(saisie.get("uuid") or "")
+    type_saisie = str(saisie.get("type") or "")
+    data = saisie.get("data") or {}
+    agent = str(saisie.get("agent") or "").strip() or ldap_courant()
+    ligne = {"uuid": uuid, "type": type_saisie, "agent": agent,
+             "data": data, "etat": "ok", "message": "", "libelle": ""}
+    if uuid in deja:
+        ligne["etat"] = "doublon"
+        ligne["message"] = f"déjà rapatrié le {deja[uuid]}"
+        return ligne
+    try:
+        engin_id = int(data.get("engin"))
+    except (TypeError, ValueError):
+        ligne["etat"] = "conflit"
+        ligne["message"] = "équipement manquant"
+        return ligne
+    engin = _engin_visible(db, atx, engin_id)
+    if engin is None:
+        ligne["etat"] = "conflit"
+        ligne["message"] = ("équipement inconnu ou hors de votre périmètre "
+                            f"(ID {engin_id})")
+        return ligne
+    titre = " ".join(x for x in (engin["BMO_MAR"], engin["BMO_MOD"]) if x) \
+        or f"Équipement {engin_id}"
+    ligne["engin"] = f"{engin_id:06d} — {titre}"
+
+    if type_saisie == "compteur":
+        valeur, message = nombre_sur(str(data.get("valeur", "")),
+                                     "HCO_VALEUR_HC")
+        date = str(data.get("date") or datetime.now().strftime("%Y-%m-%d"))[:10]
+        if valeur is None:
+            ligne["etat"] = "conflit"
+            ligne["message"] = message or "valeur de compteur invalide"
+        elif not date_valide(date):
+            ligne["etat"] = "conflit"
+            ligne["message"] = f"date de relevé invalide ({date})"
+        else:
+            ligne["libelle"] = f"Relevé compteur : {valeur} h le {date}"
+            dernier = db.execute(
+                """SELECT HCO_DATE_HC, HCO_VALEUR_HC FROM HCO
+                   WHERE BMO_ID = ? ORDER BY HCO_DATE_HC DESC, HCO_ID DESC
+                   LIMIT 1""", (engin_id,)).fetchone()
+            doublon = db.execute(
+                """SELECT 1 FROM HCO WHERE BMO_ID = ? AND HCO_DATE_HC = ?
+                   AND HCO_VALEUR_HC = ?""",
+                (engin_id, date, valeur)).fetchone()
+            if doublon:
+                ligne["etat"] = "doublon"
+                ligne["message"] = "relevé identique déjà en base"
+            elif dernier and date < str(dernier["HCO_DATE_HC"])[:10]:
+                ligne["etat"] = "conflit"
+                ligne["message"] = ("un relevé plus récent existe déjà "
+                                    f"({str(dernier['HCO_DATE_HC'])[:10]})")
+            elif dernier and valeur < dernier["HCO_VALEUR_HC"]:
+                ligne["etat"] = "conflit"
+                ligne["message"] = (f"valeur inférieure au dernier relevé "
+                                    f"({dernier['HCO_VALEUR_HC']} h)")
+            return ligne
+
+    elif type_saisie == "intervention":
+        date = str(data.get("date") or "")[:10]
+        libelle = str(data.get("libelle") or "").strip()
+        cout, message_cout = nombre_sur(str(data.get("cout") or ""),
+                                        "INT_COUT")
+        heures, message_heures = nombre_sur(str(data.get("heures") or ""),
+                                            "INT_HEURES")
+        type_id = data.get("type_id")
+        type_ok = True
+        if type_id not in (None, ""):
+            type_ok = db.execute(
+                "SELECT 1 FROM TYPE_INTERVENTION WHERE TYP_ID = ?",
+                (type_id,)).fetchone() is not None
+        if not date or not date_valide(date):
+            ligne["etat"] = "conflit"
+            ligne["message"] = f"date d'intervention invalide ({date})"
+        elif not libelle:
+            ligne["etat"] = "conflit"
+            ligne["message"] = "libellé d'intervention manquant"
+        elif not type_ok:
+            ligne["etat"] = "conflit"
+            ligne["message"] = "type d'intervention inconnu"
+        elif cout is None and str(data.get("cout") or "").strip() != "":
+            ligne["etat"] = "conflit"
+            ligne["message"] = message_cout
+        elif heures is None and str(data.get("heures") or "").strip() != "":
+            ligne["etat"] = "conflit"
+            ligne["message"] = message_heures
+        else:
+            ligne["libelle"] = f"Intervention : {libelle} le {date}"
+            doublon = db.execute(
+                """SELECT 1 FROM INTERVENTION WHERE BMO_ID = ?
+                   AND INT_DATE = ? AND INT_LIBELLE = ?""",
+                (engin_id, date, libelle)).fetchone()
+            if doublon:
+                ligne["etat"] = "doublon"
+                ligne["message"] = "intervention identique déjà en base"
+            return ligne
+
+    elif type_saisie == "sinistre":
+        date = str(data.get("SIN_DATE") or "")[:10]
+        if not date or not date_valide(date):
+            ligne["etat"] = "conflit"
+            ligne["message"] = f"date de sinistre invalide ({date})"
+        else:
+            ligne["libelle"] = ("Sinistre (incendie) : "
+                                + (str(data.get("SIN_COMMUNE")) or "commune ?")
+                                + " le " + date)
+            doublon = db.execute(
+                """SELECT 1 FROM SINISTRE WHERE BMO_ID = ? AND SIN_DATE = ?
+                   AND COALESCE(SIN_HDEP, '') = ?
+                   AND COALESCE(SIN_COMMUNE, '') = ?""",
+                (engin_id, date, str(data.get("SIN_HDEP") or ""),
+                 str(data.get("SIN_COMMUNE") or ""))).fetchone()
+            if doublon:
+                ligne["etat"] = "doublon"
+                ligne["message"] = "sinistre identique déjà en base"
+            return ligne
+
+    else:
+        ligne["etat"] = "conflit"
+        ligne["message"] = "type de saisie inconnu"
+    return ligne
+
+
+@app.route("/terrain/rapatrier", methods=["POST"])
+def terrain_rapatrier():
+    fichier = request.files.get("fichier")
+    if not fichier or not fichier.filename.lower().endswith((".bmo", ".xlsx")):
+        flash("Merci de choisir un fichier d'échange : .bmo (fiche terrain) "
+              "ou .xlsx (feuille de relevés complétée).", "erreur")
+        return redirect(url_for("terrain"))
+    contenu = fichier.read()
+    if not contenu:
+        flash("Le fichier est vide.", "erreur")
+        return redirect(url_for("terrain"))
+    saisies, erreur = _charger_echange(contenu, fichier.filename)
+    if erreur:
+        flash(erreur, "erreur")
+        return redirect(url_for("terrain"))
+    if not saisies:
+        flash("Ce fichier ne contient aucune saisie.", "erreur")
+        return redirect(url_for("terrain"))
+    db = get_db()
+    deja = {ligne["UUID"]: ligne["RAPATRIE_LE"] for ligne in db.execute(
+        "SELECT UUID, RAPATRIE_LE FROM TERRAIN_IMPORT")}
+    lignes = [analyser_saisie(db, filtre_atx(), s, deja) for s in saisies]
+    return render_template(
+        "terrain_rapatrier.html", lignes=lignes,
+        ok=sum(1 for l in lignes if l["etat"] == "ok"),
+        conflits=sum(1 for l in lignes if l["etat"] == "conflit"),
+        doublons=sum(1 for l in lignes if l["etat"] == "doublon"),
+        fichier_b64=base64.b64encode(contenu).decode("ascii"),
+        fichier_nom=fichier.filename)
+
+
+@app.route("/terrain/rapatrier/confirmer", methods=["POST"])
+def terrain_rapatrier_confirmer():
+    b64 = request.form.get("fichier_b64", "")
+    if not b64:
+        flash("Session de rapatriement expirée : recommencez.", "erreur")
+        return redirect(url_for("terrain"))
+    try:
+        contenu = base64.b64decode(b64)
+        # le vrai nom du fichier est indispensable : .bmo (JSON) et .xlsx
+        # (classeur Excel) ne se lisent pas de la même façon.
+        saisies, erreur = _charger_echange(
+            contenu, request.form.get("fichier_nom") or "rapatriement.bmo")
+    except Exception:
+        saisies, erreur = [], "Fichier d'échange illisible."
+    if erreur or not saisies:
+        flash(erreur or "Aucune saisie dans ce fichier.", "erreur")
+        return redirect(url_for("terrain"))
+    choix = set(request.form.getlist("choisir"))
+    db = get_db()
+    deja = {ligne["UUID"] for ligne in db.execute(
+        "SELECT UUID FROM TERRAIN_IMPORT")}
+    importes = {"compteur": 0, "intervention": 0, "sinistre": 0}
+    sinistres_importes = []
+    for idx, saisie in enumerate(saisies):
+        if str(idx) not in choix:
+            continue
+        ligne = analyser_saisie(db, filtre_atx(), saisie, deja)
+        if ligne["etat"] != "ok":
+            continue
+        data = ligne["data"]
+        agent = ligne["agent"]
+        if ligne["type"] == "compteur":
+            db.execute(
+                """INSERT INTO HCO (BMO_ID, HCO_DATE_HC, HCO_VALEUR_HC,
+                   HCO_COMMENTAIRE, DTIN, LDAP_IN)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (int(data["engin"]), str(data.get("date"))[:10],
+                 data["valeur"], str(data.get("commentaire") or "") or None,
+                 now(), agent))
+        elif ligne["type"] == "intervention":
+            cout, _ = nombre_sur(str(data.get("cout") or ""), "INT_COUT")
+            heures, _ = nombre_sur(str(data.get("heures") or ""),
+                                   "INT_HEURES")
+            db.execute(
+                """INSERT INTO INTERVENTION (BMO_ID, TYP_ID, INT_DATE,
+                   INT_LIBELLE, INT_DESCRIPTION, INT_COUT, INT_INTERVENANT,
+                   INT_HEURES, DTIN, LDAP_IN)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (int(data["engin"]), data.get("type_id") or None,
+                 str(data["date"])[:10], data["libelle"],
+                 str(data.get("description") or "") or None, cout,
+                 str(data.get("intervenant") or "") or None, heures,
+                 now(), agent))
+        elif ligne["type"] == "sinistre":
+            v = {champ: (str(data.get(champ, "")).strip() or None)
+                 for champ in CHAMPS_SINISTRE_TEXTE}
+            v.update({champ: 1 if data.get(champ) else 0
+                      for champ in CHAMPS_SINISTRE_COCHES})
+            v["BMO_ID"] = int(data["engin"])
+            v["SIN_DATE"] = str(data["SIN_DATE"])[:10]
+            v["SIN_TYPE"] = 1
+            v["SIN_STATUT"] = SINISTRE_DECLARE
+            v["DTIN"] = now()
+            v["LDAP_IN"] = agent
+            cols = ", ".join(v)
+            curseur = db.execute(
+                f"INSERT INTO SINISTRE ({cols}) VALUES ({', '.join('?' * len(v))})",
+                list(v.values()))
+            sinistres_importes.append(curseur.lastrowid)
+        db.execute(
+            "INSERT OR IGNORE INTO TERRAIN_IMPORT (UUID, TYPE, RAPATRIE_LE, "
+            "RAPATRIE_PAR) VALUES (?, ?, ?, ?)",
+            (ligne["uuid"], ligne["type"], now(), ldap_courant()))
+        deja.add(ligne["uuid"])
+        importes[ligne["type"]] = importes.get(ligne["type"], 0) + 1
+    db.commit()
+    message = (f"Rapatriement terminé : {importes['compteur']} relevé(s) de "
+               f"compteur, {importes['intervention']} intervention(s), "
+               f"{importes['sinistre']} sinistre(s) importé(s).")
+    if sinistres_importes:
+        numeros = ", ".join(f"SIN-{n:06d}" for n in sinistres_importes)
+        message += f" Sinistre(s) créé(s) : {numeros}."
+    flash(message, "ok")
+    return redirect(url_for("terrain"))
 
 
 # ------------------------------------------------------------------------ import
