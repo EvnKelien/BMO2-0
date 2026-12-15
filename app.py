@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.1.1"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -1029,6 +1029,11 @@ def exporter_csv(entete, lignes):
 # Familles suivies de pres sur l'accueil et la carte (tracteurs,
 # chenillards, engins d'exploitation, pelles).
 FAMILLES_SUIVIES = (2, 4, 7, 9)
+# v2.1.1 : la feuille Excel de relevés de compteurs (mode déconnecté) ne
+# concerne que les familles dont on relève les heures — Chenillards (2),
+# Engins de chantiers (3), Engins d'exploitation (4), Pelles (7),
+# Tracteurs (9). La fiche terrain, elle, embarque tout le parc.
+FAMILLES_RELEVE = (2, 3, 4, 7, 9)
 
 FAMILLES_CARTE = {
     9: {"libelle": "Tracteurs", "couleur": "#2e7d32", "icone": "🚜"},
@@ -2187,10 +2192,11 @@ def terrain():
     return render_template("terrain.html")
 
 
-def engins_pour_terrain(db, atx):
+def engins_pour_terrain(db, atx, familles=None):
     """Équipements embarqués dans la fiche terrain et la feuille Excel :
     tout le parc visible (règle ATX), hors équipements sortis, avec le
-    dernier relevé de compteur connu."""
+    dernier relevé de compteur connu. `familles` (IDs FAM_ID) limite aux
+    familles indiquées — utilisé par la feuille Excel de relevés."""
     sql = ("SELECT BMO.ID, BMO.BMO_MAR, BMO.BMO_MOD, BMO.BMO_IMMAT, "
            "BMO.BMO_SERIE, FAMILLE.FAM_LIBELLE, SOUS_FAMILLE.SFA_LIBELLE, "
            "STATUT.STA_LIBELLE, UNITE.UNI_LIBELLE, "
@@ -2202,11 +2208,17 @@ def engins_pour_terrain(db, atx):
            "LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID "
            "LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID "
            "WHERE 1=1")
-    sql += " AND UNITE.ATX_ID = ?" if atx is not None else ""
+    params = []
+    if familles:
+        sql += (" AND BMO.FAM_ID IN (" + ", ".join("?" * len(familles)) + ")")
+        params.extend(familles)
+    if atx is not None:
+        sql += " AND UNITE.ATX_ID = ?"
+        params.append(atx)
     sql += (""" AND (BMO.STA_ID IS NULL OR BMO.STA_ID NOT IN
                  (SELECT STA_ID FROM STATUT WHERE STA_LIBELLE = ?))
              ORDER BY COALESCE(FAMILLE.FAM_LIBELLE, ''), BMO.BMO_MAR, BMO.BMO_MOD""")
-    params = ([atx] if atx is not None else []) + [STATUT_SORTIE]
+    params.append(STATUT_SORTIE)
     return db.execute(sql, params).fetchall()
 
 
@@ -2247,9 +2259,11 @@ def terrain_fiche():
         "version_fiche": VERSION_FICHE, "app_version": APP_VERSION,
         "generee_le": now(), "perimetre": perimetre, "agents": agents,
         "types_intervention": types, "engins": engins})
+    # v2.1.1 : nom de fichier FIXE — l'agent remplace l'ancienne fiche par la
+    # nouvelle au même endroit sur son téléphone, et l'icône de l'écran
+    # d'accueil continue de pointer sur la bonne fiche.
     return Response(html, mimetype="text/html", headers={
-        "Content-Disposition":
-            f'attachment; filename="fiche-terrain-{datetime.now():%Y-%m-%d}.html"'})
+        "Content-Disposition": 'attachment; filename="bmo-terrain.html"'})
 
 
 @app.route("/terrain/excel")
@@ -2265,7 +2279,7 @@ def terrain_excel():
                "Date du relevé", "Commentaire"])
     for cellule in ws[1]:
         cellule.font = Font(bold=True)
-    for ligne in engins_pour_terrain(db, filtre_atx()):
+    for ligne in engins_pour_terrain(db, filtre_atx(), FAMILLES_RELEVE):
         ws.append([f"{ligne['ID']:06d}", ligne["FAM_LIBELLE"] or "",
                    ligne["SFA_LIBELLE"] or "", ligne["BMO_IMMAT"] or "",
                    ((ligne["BMO_MAR"] or "") + " " + (ligne["BMO_MOD"] or "")).strip(),

@@ -346,6 +346,36 @@ Rapport complet : [AUDIT_SECURITE.md](AUDIT_SECURITE.md).
   jour, les marqueurs apparaissent progressivement (géocodage en arrière-plan)
   au lieu de bloquer l'ouverture de la page.
 
+## Version 2.1.1 — 15/12/2026 — Mode déconnecté : feuille Excel ciblée, sélection d'équipement dans la fiche terrain, fiche-« appli »
+
+**Modifié**
+- **Feuille Excel des relevés de compteurs** : elle ne contient plus que les
+  catégories concernées par le relevé des heures — Chenillards, Engins de
+  chantiers, Engins d'exploitation, Pelles, Tracteurs (camions, remorques,
+  outils d'atelier, géomatique… en sortent). La fiche terrain, elle, embarque
+  toujours tout le parc du périmètre (sinistres et interventions concernent
+  toutes les catégories).
+- **Page « Mode déconnecté »** : la 2ᵉ carte s'appelle désormais « 2. Générer
+  la feuille de relevés (Excel) » (au lieu de « 1 bis ») et rappelle les 5
+  catégories visées ; la procédure précise explicitement qu'il faut envoyer
+  le fichier **sur le mobile qui fera la saisie** (mail, messagerie, câble…)
+  et comment installer la fiche comme une appli ; le libellé du rapatriement
+  tient sur une ligne (« Fichier d'échange (.bmo ou .xlsx) »).
+- **Fiche terrain — étape de sélection de l'équipement** : dans chaque onglet
+  (compteur, intervention, sinistre), on tape un ID BMO, une immatriculation,
+  une marque ou un modèle ; la liste des correspondances s'affiche, on
+  clique sur la bonne ligne et une **bande verte** confirme l'équipement
+  choisi (ID, immat, catégorie, UP, dernier compteur). Les champs de saisie
+  restent verrouillés tant qu'aucun équipement n'est choisi ; cliquer sur la
+  bande verte permet d'en changer.
+- **Fiche terrain — installable comme une appli** : nom de fichier fixe
+  `bmo-terrain.html` (on remplace l'ancienne fiche par la nouvelle au même
+  endroit, l'icône de l'écran d'accueil continue de fonctionner),
+  métadonnées « appli mobile » (plein écran, nom BMO Terrain), et **tableau
+  de bord** en tête de fiche : date de génération, alerte orange si la fiche
+  a plus de 15 jours, nombre de saisies en attente d'envoi et date de la plus
+  ancienne.
+
 ## Version 2.1.0 — 12/12/2026 — Mode déconnecté : fiche terrain mobile, feuille Excel de compteurs, rapatriement, vue utilisateur de test
 
 **Ajouté**

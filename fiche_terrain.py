@@ -136,6 +136,11 @@ GABARIT = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2e7d32">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BMO Terrain">
+<link rel="manifest" href='data:application/manifest+json,{"name":"BMO Terrain","short_name":"BMO","display":"standalone","start_url":".","background_color":"%23f2f4f2","theme_color":"%232e7d32"}'>
 <title>Fiche terrain BMO 2.0 — __DATE__</title>
 <style>
 :root { --vert:#2e7d32; --rouge:#b3362a; --gris:#6b6f6b; }
@@ -177,7 +182,18 @@ details li { margin-bottom:8px; line-height:1.45; }
 .mess { padding:10px 14px; border-radius:8px; margin:10px 0; font-size:14px; display:none; }
 .mess.ok { background:#e8f5e9; color:var(--vert); display:block; }
 .mess.err { background:#fbe9e7; color:var(--rouge); display:block; }
-.compteur { text-align:center; background:#fff8e1; border-radius:8px; padding:4px; font-size:12.5px; color:#7a5c00; }
+.tableau-bord { margin:10px 0; }
+.ligne-bord { background:#fff; border:1px solid #dfe3df; border-radius:10px; padding:8px 12px;
+  font-size:13.5px; margin-bottom:6px; line-height:1.45; }
+.ligne-bord.alerte { background:#fff3e0; border-color:#f0c890; color:#8a5a00; }
+.ligne-bord.attente { background:#e8f5e9; border-color:#bfe0c2; }
+.resultats { border:1px solid #cfd6cf; border-radius:8px; overflow:hidden; margin-top:4px; }
+.resultats button { display:block; width:100%; text-align:left; padding:10px 12px; font-size:14px;
+  background:#fff; border:none; border-bottom:1px solid #e6eae6; cursor:pointer; }
+.resultats button:last-child { border-bottom:none; }
+.resultats button:active { background:#eef5ee; }
+.info-engin.choisi { background:#e8f5e9; border-color:#9ccc9f; cursor:pointer; font-size:14px; }
+input:disabled, select:disabled, textarea:disabled { background:#eef0ee; color:#888; }
 </style>
 </head>
 <body>
@@ -186,16 +202,20 @@ details li { margin-bottom:8px; line-height:1.45; }
   <p>Fiche générée le __DATE__ — périmètre : __PERIMETRE__</p>
 </header>
 <main>
-<div class="compteur">Saisies en attente : <strong id="nb-attente">0</strong></div>
+<div id="tableau-bord" class="tableau-bord"></div>
 
 <div class="onglet visible" id="onglet-agent">
   <p><strong>Avant de saisir :</strong> indiquez qui remplit la fiche (votre
   nom apparaîtra dans BMO sur chaque saisie rapatriée).</p>
   <label>Je saisis en tant que
     <select id="agent"></select></label>
-  <p class="avert">Conservez cette page ouverte (ou dans vos favoris) pendant
-  toute la durée du chantier : les saisies restent enregistrées dans le
-  téléphone, même hors réseau, même si vous fermez le navigateur.</p>
+  <p class="avert">Installez la fiche comme une appli : menu ⋮ du navigateur
+  → « Ajouter à l'écran d'accueil ». Les saisies restent enregistrées dans le
+  téléphone, même hors réseau, même si vous fermez la page. Quand vous
+  recevez une nouvelle fiche, exportez d'abord votre fichier d'échange,
+  puis remplacez l'ancienne fiche par la nouvelle <strong>au même
+  endroit</strong> (même nom de fichier) : votre icône continuera de
+  fonctionner.</p>
 </div>
 
 <div class="onglets">
@@ -206,40 +226,51 @@ details li { margin-bottom:8px; line-height:1.45; }
 </div>
 
 <div class="onglet visible" id="onglet-compteur">
-  <label class="obligatoire">Équipement
-    <input id="cpt-engin" list="liste-engins" placeholder="ID, marque, immat..." autocomplete="off">
+  <label class="obligatoire">Équipement — tapez ID, immatriculation ou marque
+    <input id="cpt-engin" placeholder="ex. 000042, AB-123-CD, Valtra..." autocomplete="off">
   </label>
-  <datalist id="liste-engins"></datalist>
-  <div class="info-engin" id="cpt-info" hidden></div>
-  <label class="obligatoire">Date du relevé <input type="date" id="cpt-date"></label>
-  <label class="obligatoire">Nouveau compteur (heures) <input type="number" id="cpt-valeur" step="0.1" min="0" inputmode="decimal"></label>
-  <label>Commentaire <input type="text" id="cpt-commentaire"></label>
-  <button class="action" id="cpt-ajouter">Enregistrer le relevé</button>
+  <div class="resultats" id="cpt-resultats" hidden></div>
+  <div class="info-engin choisi" id="cpt-info" hidden
+       title="Cliquer pour changer d'équipement"></div>
+  <div id="cpt-champs">
+    <label class="obligatoire">Date du relevé <input type="date" id="cpt-date"></label>
+    <label class="obligatoire">Nouveau compteur (heures) <input type="number" id="cpt-valeur" step="0.1" min="0" inputmode="decimal"></label>
+    <label>Commentaire <input type="text" id="cpt-commentaire"></label>
+    <button class="action" id="cpt-ajouter">Enregistrer le relevé</button>
+  </div>
 </div>
 
 <div class="onglet" id="onglet-intervention">
-  <label class="obligatoire">Équipement
-    <input id="int-engin" list="liste-engins" placeholder="ID, marque, immat..." autocomplete="off">
+  <label class="obligatoire">Équipement — tapez ID, immatriculation ou marque
+    <input id="int-engin" placeholder="ex. 000042, AB-123-CD, Valtra..." autocomplete="off">
   </label>
-  <div class="info-engin" id="int-info" hidden></div>
-  <label class="obligatoire">Date <input type="date" id="int-date"></label>
-  <label class="obligatoire">Type d'intervention <select id="int-type"></select></label>
-  <label class="obligatoire">Libellé <input type="text" id="int-libelle"></label>
-  <label>Description <textarea id="int-description" rows="3"></textarea></label>
-  <label>Coût (€) <input type="number" id="int-cout" step="0.01" min="0" inputmode="decimal"></label>
-  <label>Intervenant <input type="text" id="int-intervenant"></label>
-  <label>Nombre d'heures <input type="number" id="int-heures" step="0.1" min="0" inputmode="decimal"></label>
-  <button class="action" id="int-ajouter">Enregistrer l'intervention</button>
+  <div class="resultats" id="int-resultats" hidden></div>
+  <div class="info-engin choisi" id="int-info" hidden
+       title="Cliquer pour changer d'équipement"></div>
+  <div id="int-champs">
+    <label class="obligatoire">Date <input type="date" id="int-date"></label>
+    <label class="obligatoire">Type d'intervention <select id="int-type"></select></label>
+    <label class="obligatoire">Libellé <input type="text" id="int-libelle"></label>
+    <label>Description <textarea id="int-description" rows="3"></textarea></label>
+    <label>Coût (€) <input type="number" id="int-cout" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Intervenant <input type="text" id="int-intervenant"></label>
+    <label>Nombre d'heures <input type="number" id="int-heures" step="0.1" min="0" inputmode="decimal"></label>
+    <button class="action" id="int-ajouter">Enregistrer l'intervention</button>
+  </div>
 </div>
 
 <div class="onglet" id="onglet-sinistre">
   __PROTOCOLE__
-  <label class="obligatoire">Équipement
-    <input id="sin-engin" list="liste-engins" placeholder="ID, marque, immat..." autocomplete="off">
+  <label class="obligatoire">Équipement — tapez ID, immatriculation ou marque
+    <input id="sin-engin" placeholder="ex. 000042, AB-123-CD, Valtra..." autocomplete="off">
   </label>
-  <div class="info-engin" id="sin-info" hidden></div>
+  <div class="resultats" id="sin-resultats" hidden></div>
+  <div class="info-engin choisi" id="sin-info" hidden
+       title="Cliquer pour changer d'équipement"></div>
+  <div id="sin-champs">
 __SINISTRE_FORMULAIRE__
   <button class="action rouge" id="sin-ajouter">Enregistrer le sinistre (type incendie)</button>
+  </div>
 </div>
 
 <div class="onglet" id="onglet-saisies">
@@ -284,11 +315,6 @@ function enginParId(id) {
 }
 
 function remplirListes() {
-  var dl = $("liste-engins"), opts = "";
-  DONNEES.engins.forEach(function (e) {
-    opts += '<option value="' + e.idbmo + '">' + e.idbmo + " — " + e.titre + "</option>";
-  });
-  dl.innerHTML = opts;
   var sel = $("agent"), o = "";
   DONNEES.agents.forEach(function (a) {
     o += '<option value="' + a.ldap + '">' + a.nom + "</option>";
@@ -302,26 +328,91 @@ function remplirListes() {
   var aujourdhui = new Date().toISOString().slice(0, 10);
   $("cpt-date").value = aujourdhui;
   $("int-date").value = aujourdhui;
+  var prop = document.querySelector('[name="SIN_PROPRIETE"]');
+  if (prop) prop.value = "ONF";
 }
 
-function infoEngin(zoneId, idbmo) {
-  var zone = $(zoneId), e = enginParIdbmo(idbmo);
-  if (!e) { zone.hidden = true; return; }
-  var dernier = e.dernier_compteur == null
-    ? "aucun relevé connu" : e.dernier_compteur + " h le " + e.derniere_date;
-  zone.hidden = false;
-  zone.innerHTML = "<strong>" + e.titre + "</strong><br>" + e.fam + (e.sfa ? " / " + e.sfa : "")
-    + " — " + e.sta + " — " + e.up + "<br>Dernier compteur : " + dernier;
+/* ----- v2.1.1 : étape de sélection de l'équipement (option A) ----------
+   On cherche par ID BMO, immatriculation, marque/modèle ou série ; la liste
+   des correspondances est cliquable ; la saisie reste verrouillée tant
+   qu'aucun équipement n'est choisi, et une bande verte confirme le choix. */
+var choix = { cpt: null, int: null, sin: null };
+
+function chercherEngins(texte) {
+  var t = String(texte || "").trim().toLowerCase();
+  if (t.length < 2) return [];
+  var res = [];
+  for (var i = 0; i < DONNEES.engins.length && res.length < 8; i++) {
+    var e = DONNEES.engins[i];
+    if (e.idbmo.indexOf(t) === 0
+        || (e.immat && e.immat.toLowerCase().indexOf(t) >= 0)
+        || e.titre.toLowerCase().indexOf(t) >= 0
+        || (e.serie && e.serie.toLowerCase().indexOf(t) >= 0)) {
+      res.push(e);
+    }
+  }
+  return res;
 }
 
-function brancherEngin(champId, zoneId) {
-  $(champId).addEventListener("change", function () {
-    infoEngin(zoneId, this.value.trim());
+function majResultats(zone) {
+  var liste = $(zone + "-resultats");
+  var res = chercherEngins($(zone + "-engin").value);
+  liste.innerHTML = "";
+  if (!res.length) { liste.hidden = true; return; }
+  res.forEach(function (e) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = e.idbmo + " — " + e.titre + (e.immat ? " — " + e.immat : "")
+      + " (" + e.fam + (e.sfa ? " / " + e.sfa : "") + ")";
+    b.addEventListener("click", function () { selectionner(zone, e); });
+    liste.appendChild(b);
   });
+  liste.hidden = false;
 }
-brancherEngin("cpt-engin", "cpt-info");
-brancherEngin("int-engin", "int-info");
-brancherEngin("sin-engin", "sin-info");
+
+function infoChoisi(e) {
+  var dernier = e.dernier_compteur == null ? "aucun relevé connu"
+    : e.dernier_compteur + " h le " + e.derniere_date;
+  return "✔ <strong>" + e.idbmo + "</strong> — " + e.titre
+    + (e.immat ? " — " + e.immat : "") + " — " + e.fam + (e.sfa ? " / " + e.sfa : "")
+    + " — " + e.sta + " — " + e.up + "<br>Dernier compteur : " + dernier
+    + "<br><small>(cliquez ici pour changer d'équipement)</small>";
+}
+
+function selectionner(zone, e) {
+  choix[zone] = e;
+  $(zone + "-resultats").hidden = true;
+  var info = $(zone + "-info");
+  info.innerHTML = infoChoisi(e);
+  info.hidden = false;
+  $(zone + "-engin").value = e.idbmo;
+  document.querySelectorAll("#" + zone + "-champs input, #" + zone
+    + "-champs select, #" + zone + "-champs textarea")
+    .forEach(function (c) { c.disabled = false; });
+}
+
+function oublier(zone) {
+  choix[zone] = null;
+  $(zone + "-info").hidden = true;
+  $(zone + "-resultats").hidden = true;
+  document.querySelectorAll("#" + zone + "-champs input, #" + zone
+    + "-champs select, #" + zone + "-champs textarea")
+    .forEach(function (c) { c.disabled = true; c.value = ""; });
+  var champ = $(zone + "-engin");
+  champ.disabled = false;
+  champ.value = "";
+  var prop = document.querySelector('[name="SIN_PROPRIETE"]');
+  if (zone === "sin" && prop) prop.value = "ONF";
+}
+
+function brancherRecherche(zone) {
+  $(zone + "-engin").addEventListener("input", function () { majResultats(zone); });
+  $(zone + "-info").addEventListener("click", function () { oublier(zone); });
+}
+brancherRecherche("cpt");
+brancherRecherche("int");
+brancherRecherche("sin");
+["cpt", "int", "sin"].forEach(function (z) { oublier(z); });
 
 function onglets() {
   document.querySelectorAll(".onglets button").forEach(function (b) {
@@ -357,9 +448,43 @@ function libelleEngin(id) {
   return e ? e.titre : "équipement " + id;
 }
 
+/* ----- v2.1.1 : tableau de bord de la fiche (stock + fraîcheur) ------- */
+function dateFr(s) {
+  s = String(s || "");
+  return s.length >= 10 ? s.slice(0, 10).split("-").reverse().join("/") : s;
+}
+function majTableauBord() {
+  var gen = String(DONNEES.generee_le || "");
+  var jours = null;
+  if (gen) {
+    jours = Math.floor((Date.now() - new Date(gen.replace(" ", "T"))) / 86400000);
+  }
+  var liste = lire();
+  var plus = "";
+  liste.forEach(function (s) {
+    if (!plus || s.date_saisie < plus) plus = s.date_saisie;
+  });
+  var html = '<div class="ligne-bord">📋 Fiche générée le <strong>' + dateFr(gen)
+    + '</strong> — données du parc à cette date (' + DONNEES.engins.length
+    + ' équipement(s), périmètre : ' + DONNEES.perimetre + ')</div>';
+  if (jours != null && jours > 15) {
+    html += '<div class="ligne-bord alerte">⚠ Cette fiche a ' + jours
+      + ' jours : ses données du parc sont anciennes. Demandez une fiche à '
+      + 'jour dans BMO (page Mode déconnecté) et remplacez celle-ci au même '
+      + 'endroit sur le téléphone.</div>';
+  }
+  if (liste.length) {
+    html += '<div class="ligne-bord attente">📤 <strong>' + liste.length
+      + ' saisie(s) en attente d\\'envoi</strong>'
+      + (plus ? ' (la plus ancienne du ' + dateFr(plus) + ')' : '')
+      + ' — onglet 📋 Saisies : générez le fichier d\\'échange et envoyez-le '
+      + 'dans BMO (page Mode déconnecté).</div>';
+  }
+  $("tableau-bord").innerHTML = html;
+}
+
 function majAttente() {
   var n = nbAttente();
-  $("nb-attente").textContent = n;
   $("nb-attente-2").textContent = n;
   var zone = $("liste-saisies"), html = "";
   lire().slice().reverse().forEach(function (s, idx) {
@@ -382,12 +507,15 @@ function majAttente() {
       majAttente(); afficher("Saisie supprimée.");
     });
   });
+  majTableauBord();
 }
 
-function verifierEngin(champId) {
-  var e = enginParIdbmo($(champId).value.trim());
-  if (!e) { afficher("Équipement inconnu : choisissez un ID dans la liste.", "err"); return null; }
-  return e;
+function verifierEngin(zone) {
+  if (!choix[zone]) {
+    afficher("Choisissez d'abord l'équipement (étape 1 de l'onglet : tapez ID, immatriculation ou marque, puis cliquez sur la bonne ligne).", "err");
+    return null;
+  }
+  return choix[zone];
 }
 function verifierAgent() {
   if (!$("agent").value) { afficher("Indiquez d'abord qui saisit la fiche.", "err"); return false; }
@@ -400,7 +528,7 @@ function nombre(valeur) {
 
 $("cpt-ajouter").addEventListener("click", function () {
   if (!verifierAgent()) return;
-  var e = verifierEngin("cpt-engin"); if (!e) return;
+  var e = verifierEngin("cpt"); if (!e) return;
   var valeur = nombre($("cpt-valeur").value);
   if (valeur == null) { afficher("Indiquez la valeur du compteur (un nombre).", "err"); return; }
   if (!$("cpt-date").value) { afficher("Indiquez la date du relevé.", "err"); return; }
@@ -410,14 +538,13 @@ $("cpt-ajouter").addEventListener("click", function () {
   }
   ajouterSaisie("compteur", { engin: e.id, date: $("cpt-date").value,
     valeur: valeur, commentaire: $("cpt-commentaire").value.trim() });
-  $("cpt-engin").value = ""; $("cpt-valeur").value = ""; $("cpt-commentaire").value = "";
-  $("cpt-info").hidden = true;
+  oublier("cpt");
   afficher("Relevé enregistré dans la fiche. Pensez à générer le fichier d'échange à la fin du chantier.");
 });
 
 $("int-ajouter").addEventListener("click", function () {
   if (!verifierAgent()) return;
-  var e = verifierEngin("int-engin"); if (!e) return;
+  var e = verifierEngin("int"); if (!e) return;
   if (!$("int-date").value) { afficher("Indiquez la date de l'intervention.", "err"); return; }
   if (!$("int-libelle").value.trim()) { afficher("Indiquez un libellé d'intervention.", "err"); return; }
   ajouterSaisie("intervention", { engin: e.id, date: $("int-date").value,
@@ -425,15 +552,13 @@ $("int-ajouter").addEventListener("click", function () {
     description: $("int-description").value.trim(),
     cout: nombre($("int-cout").value), intervenant: $("int-intervenant").value.trim(),
     heures: nombre($("int-heures").value) });
-  $("int-engin").value = ""; $("int-libelle").value = ""; $("int-description").value = "";
-  $("int-cout").value = ""; $("int-intervenant").value = ""; $("int-heures").value = "";
-  $("int-info").hidden = true;
+  oublier("int");
   afficher("Intervention enregistrée dans la fiche.");
 });
 
 $("sin-ajouter").addEventListener("click", function () {
   if (!verifierAgent()) return;
-  var e = verifierEngin("sin-engin"); if (!e) return;
+  var e = verifierEngin("sin"); if (!e) return;
   var data = { engin: e.id };
   var date = document.querySelector('[name="SIN_DATE"]').value;
   if (!date) { afficher("La date du sinistre est obligatoire.", "err"); return; }
@@ -447,10 +572,7 @@ $("sin-ajouter").addEventListener("click", function () {
     data[n] = champ && champ.checked ? 1 : 0;
   });
   ajouterSaisie("sinistre", data);
-  $("sin-engin").value = ""; $("sin-info").hidden = true;
-  document.querySelectorAll("#onglet-sinistre input, #onglet-sinistre textarea, #onglet-sinistre select")
-    .forEach(function (c) { c.value = ""; });
-  document.querySelector('[name="SIN_PROPRIETE"]').value = "ONF";
+  oublier("sin");
   afficher("Sinistre enregistré dans la fiche. Pensez à le rapatrier dès que possible (rapport dans les 24 h).");
 });
 

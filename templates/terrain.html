@@ -17,14 +17,17 @@
 <h2>La procédure en 4 étapes</h2>
 <ol class="procedure">
   <li><strong>Chez vous / au bureau</strong> — cliquez sur l'un des deux boutons
-    de génération ci-dessous. Le fichier se télécharge. Envoyez-le sur le
-    téléphone (par mail ou messagerie) : c'est un simple fichier, il s'ouvre
-    dans le navigateur ou dans Excel.</li>
-  <li><strong>Sur le terrain (sans réseau)</strong> — ouvrez la fiche dans le
-    navigateur du téléphone, indiquez qui saisit, puis enregistrez vos relevés
-    de compteur, interventions et sinistres. Tout reste enregistré dans le
-    téléphone, même si vous fermez la page. Avec Excel : remplissez la colonne
-    « Nouveau compteur (heures) » des engins concernés.</li>
+    de génération ci-dessous : le fichier se télécharge sur le PC. Envoyez
+    ensuite ce fichier <strong>sur le mobile qui fera la saisie</strong> (par
+    mail, messagerie, câble USB…). La fiche terrain est un simple fichier
+    HTML : elle s'ouvre dans le navigateur du téléphone, sans installation ni
+    réseau. Astuce : une fois ouverte, ajoutez-la à l'écran d'accueil (menu
+    ⋮ du navigateur) pour la rouvrir comme une appli.</li>
+  <li><strong>Sur le terrain (sans réseau)</strong> — sur le mobile, ouvrez le
+    fichier reçu (la fiche terrain), indiquez qui saisit, puis enregistrez vos
+    relevés de compteur, interventions et sinistres. Tout reste enregistré
+    dans le téléphone, même si vous fermez la page. Avec Excel : remplissez la
+    colonne « Nouveau compteur (heures) » des engins concernés.</li>
   <li><strong>Au retour</strong> — dans la fiche, appuyez sur « Générer le
     fichier d'échange » et envoyez-vous le fichier <code>.bmo</code> par mail
     (ou déposez-le sur le partage). Pour Excel : enregistrez la feuille
@@ -37,15 +40,18 @@
 <div class="cartes">
   <a class="carte lien" href="{{ url_for('terrain_fiche') }}">
     <div class="valeur" style="font-size:26px">📋</div>
-    <div class="libelle"><strong>1. Générer la fiche terrain</strong> — pour le
-    téléphone : compteurs, interventions et sinistres complets. Fonctionne
-    sans réseau, sans installation.</div>
+    <div class="libelle"><strong>1. Générer la fiche terrain</strong> — fichier
+    à envoyer sur le mobile : compteurs, interventions et sinistres complets,
+    sur tout le parc de votre périmètre. Fonctionne sans réseau, sans
+    installation ; s'installe comme une appli sur l'écran d'accueil.</div>
   </a>
   <a class="carte lien" href="{{ url_for('terrain_excel') }}">
     <div class="valeur" style="font-size:26px">📊</div>
-    <div class="libelle"><strong>1 bis. Générer la feuille de relevés
-    (Excel)</strong> — ID BMO, catégories, immatriculations, statuts, dernier
-    compteur ; une colonne vide à remplir.</div>
+    <div class="libelle"><strong>2. Générer la feuille de relevés
+    (Excel)</strong> — relevés de compteurs uniquement, limité aux catégories
+    Chenillards, Engins de chantiers, Engins d'exploitation, Pelles et
+    Tracteurs : ID BMO, immatriculations, statuts, dernier compteur ; une
+    colonne vide à remplir.</div>
   </a>
 </div>
 
@@ -55,8 +61,7 @@
       enctype="multipart/form-data">
   <div class="ligne">
     <div class="champ">
-      <label for="fichier">Fichier d'échange (fiche terrain <code>.bmo</code>
-        ou feuille de relevés <code>.xlsx</code>)</label>
+      <label for="fichier">Fichier d'échange (<code>.bmo</code> ou <code>.xlsx</code>)</label>
       <input type="file" id="fichier" name="fichier" accept=".bmo,.xlsx" required>
     </div>
   </div>
