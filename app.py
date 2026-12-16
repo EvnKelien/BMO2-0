@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.1.3"
+APP_VERSION = "2.1.4"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -2307,7 +2307,10 @@ def _charger_echange(octets, nom):
     (feuille de relevés de compteurs complétée). Renvoie (saisies, erreur)."""
     nom = (nom or "").lower()
     try:
-        if nom.endswith(".bmo"):
+        # v2.1.4 : certains téléphones ou applications de mail renomment le
+        # fichier d'échange .bmo en .json (son format interne est bien du
+        # JSON) : on accepte les deux, le contenu est vérifié de toute façon.
+        if nom.endswith((".bmo", ".json")):
             contenu = json.loads(octets.decode("utf-8"))
             if not isinstance(contenu, dict) or not isinstance(
                     contenu.get("saisies"), list):
@@ -2508,9 +2511,11 @@ def analyser_saisie(db, atx, saisie, deja):
 @app.route("/terrain/rapatrier", methods=["POST"])
 def terrain_rapatrier():
     fichier = request.files.get("fichier")
-    if not fichier or not fichier.filename.lower().endswith((".bmo", ".xlsx")):
-        flash("Merci de choisir un fichier d'échange : .bmo (fiche terrain) "
-              "ou .xlsx (feuille de relevés complétée).", "erreur")
+    if not fichier or not fichier.filename.lower().endswith(
+            (".bmo", ".json", ".xlsx")):
+        flash("Merci de choisir un fichier d'échange : .bmo (fiche terrain), "
+              ".json (si votre téléphone l'a renommé) ou .xlsx (feuille de "
+              "relevés complétée).", "erreur")
         return redirect(url_for("terrain"))
     contenu = fichier.read()
     if not contenu:

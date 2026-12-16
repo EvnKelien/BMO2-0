@@ -588,7 +588,11 @@ $("generer-fichier").addEventListener("click", function () {
   if (!$("agent").value) { afficher("Indiquez d'abord qui saisit la fiche.", "err"); return; }
   var contenu = { version_fiche: DONNEES.version_fiche, generee_le: DONNEES.generee_le,
     agent: $("agent").value, exporte_le: maintenant(), saisies: liste };
-  var blob = new Blob([JSON.stringify(contenu, null, 1)], { type: "application/json" });
+  /* v2.1.4 : type binaire générique — déclaré « application/json », le nom
+     .bmo était remplacé par .json par certains téléphones / mails, et le
+     fichier devenait impossible à sélectionner au rapatriement. */
+  var blob = new Blob([JSON.stringify(contenu, null, 1)],
+                      { type: "application/octet-stream" });
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "terrain-" + ($("agent").value || "agent") + "-"

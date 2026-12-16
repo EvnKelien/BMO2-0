@@ -643,3 +643,24 @@ rapatriement fonctionnent à l'identique.
   résultats de recherche (« … — site XXX ») et dans la bande verte de
   l'équipement sélectionné, pour les 3 zones (Compteur, Intervention,
   Sinistre). L'agent vérifie d'un coup d'œil l'unité avant de saisir.
+
+## Version 2.1.4 — 15/12/2026 — Rapatriement : le fichier .bmo n'est plus renommé en .json
+
+**Contexte** — Sur le terrain, certains téléphones et applications de mail
+remplacent l'extension `.bmo` du fichier d'échange par `.json` (le format
+interne du fichier est bien du JSON) ; au rapatriement sur le PC, la
+fenêtre de sélection n'affichant que les fichiers `.bmo` / `.xlsx`, le
+fichier apparaissait grisé et impossible à sélectionner.
+
+**Corrigé**
+- Fiche terrain : le fichier d'échange est déclaré comme fichier binaire
+  générique (`application/octet-stream`) et non plus « JSON » — les
+  téléphones et mails ne renomment plus le fichier, l'extension `.bmo`
+  survit au voyage.
+- Rapatriement (page Mode déconnecté + serveur) : l'extension `.json` est
+  acceptée en secours — un fichier renommé par un téléphone est importable
+  sans manipulation. Le contenu reste intégralement vérifié avant import
+  (le renommage ne contourne aucun contrôle).
+
+**Aucun changement** de format, de procédure ou de règles de validation :
+un fichier `.bmo` valide est traité à l'identique.
