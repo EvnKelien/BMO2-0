@@ -753,3 +753,47 @@ retour visible, et proposait un ré-aiguillage d'équipement inutile.
 **Technique** — APP_VERSION 2.2.1. Tests : 194 vérifications Python au
 vert (nouveau scénario : fichier 100 % en anomalie → mise à jour → import
 de la ligne corrigée).
+
+## Version 2.2.2 — Tableau de bord admin, barre du haut allégée, filtre ATX et boutons d'exception au rapatriement
+
+**Nouveau**
+- **Onglet « 📊 Tableau de bord »** (administrateurs) : les widgets se
+  recalculent selon les **familles cochées** dans le filtre de la page
+  (aucune coche = toutes). 7 blocs : synthèse des statuts (barres),
+  parc par famille / sous-famille, parc par Agence travaux (ATX) / UP,
+  top marques / modèles, ancienneté du parc (histogramme <5 / 5-10 /
+  10-15 / 15 ans et plus + dates inconnues), équipements sans relevé
+  récent (3 / 6 / 12 mois, jamais relevé), heures annuelles (12 derniers
+  mois : équipements les plus actifs et les plus dormants).
+- **Double export sur chaque widget** : 📷 PNG (image, y compris pour les
+  tableaux) et 📊 CSV. Graphiques dessinés en SVG maison, sans dépendance
+  externe ; mise en page en cartes responsive.
+- **Barre du haut allégée (option A)** : 6 liens principaux avec icônes
+  (🏠 Accueil, 📊 Tableau de bord, 🚜 Équipements, 🔧 Interventions,
+  🔥 Sinistres, 📴 Mode déconnecté), menu déroulant **« ⚙ Administration »**
+  (Référentiels, Utilisateurs, Import Excel, ⚖ Demandes + badge orange du
+  nombre en attente), bouton de **session compact** avec menu (rôle,
+  👁 Vue utilisateur, Quitter), liens actifs en pastille, en-tête maintenu
+  visible au défilement.
+
+**Changé**
+- Page Équipements : nouveau filtre **« Agence travaux (ATX) »**, visible
+  seulement de ceux qui voient tout le parc ; le filtre **« État » est
+  retiré** (la colonne État reste affichée dans le tableau, le filtre
+  Statut est conservé).
+- Rapatriement : les cases à cocher d'exception deviennent des **boutons
+  à action immédiate** :
+  - **« ⚠ Forcer la valeur »** (administrateur, motif obligatoire) :
+    importe immédiatement la ligne malgré l'anomalie, avec traçage
+    « import forcé par… — motif » ; refusé sur un doublon ou un
+    équipement inconnu/hors périmètre ;
+  - **« ⚖ Demander à l'administrateur de forcer la valeur »** (agent,
+    motif obligatoire) : transmet immédiatement la demande ; une demande
+    identique déjà en attente n'est pas renvoyée (doublon signalé).
+  Après chaque action, l'écran de vérification est ré-affiché avec les
+  états à jour et le fichier d'échange resérialisé.
+
+**Technique** — APP_VERSION 2.2.2. Tests : 229 vérifications Python au
+vert (nouvelle section tableau de bord, filtres, barre du haut, boutons
+forcer/demander) ; 33 vérifications jsdom sur la fiche terrain ; 11 sur
+les menus ; 8 sur le tableau de bord.

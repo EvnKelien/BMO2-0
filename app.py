@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.2.2"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -807,8 +807,10 @@ def requete_engins(filtres, atx=None, engin_id=None):
         elif sous:
             sql += f" AND BMO.SFA_ID IN ({','.join('?' * len(sous))})"
             params += sous
-    for champ, colonne in [("sta", "BMO.STA_ID"), ("eta", "BMO.ETA_ID"),
-                           ("uni", "BMO.UNI_ID"), ("val", "BMO.VAL_ID")]:
+    # v2.2.2 : le filtre ETA disparait de la liste ; le filtre ATX porte
+    # sur UNITE.ATX_ID (Agence travaux de rattachement de l'UP).
+    for champ, colonne in [("sta", "BMO.STA_ID"), ("uni", "BMO.UNI_ID"),
+                           ("val", "BMO.VAL_ID"), ("atx", "UNITE.ATX_ID")]:
         if filtres.get(champ) == "0":
             sql += f" AND {colonne} IS NULL"
         elif filtres.get(champ):
@@ -1297,6 +1299,205 @@ def accueil():
                            carte_non_localises=carte_non_localises)
 
 
+# ----------------------------------------------------------------- tableau de bord
+# v2.2.2 : onglet « Tableau de bord » réservé aux administrateurs. Les
+# widgets se recalculent selon les familles cochées ; chaque bloc est
+# exportable en CSV (ici) et en image PNG (côté navigateur).
+
+def _tb_condition_familles(familles_choisies):
+    """Condition SQL (AND BMO.FAM_ID IN ...) pour les familles cochées du
+    filtre du tableau de bord. Aucune coche = toutes les familles."""
+    familles = [f for f in familles_choisies if str(f).strip()]
+    if not familles:
+        return "", []
+    return (f" AND BMO.FAM_ID IN ({','.join('?' * len(familles))})",
+            [str(f) for f in familles])
+
+
+def _anciennete_annees(dateha):
+    """Ancienneté en années à partir de BMO_DATEHA (formats tolérés), ou
+    None si la date d'acquisition est absente/illisible."""
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d/%m/%y"):
+        try:
+            d = datetime.strptime(str(dateha)[:10], fmt)
+            return (datetime.now() - d).days / 365.25
+        except ValueError:
+            continue
+    return None
+
+
+def _donnees_tableau_bord(db, familles_choisies):
+    """Calcule les 7 blocs du tableau de bord pour les familles choisies
+    (toutes si aucune cochée). Renvoie un dict de listes de dicts, réutilisé
+    par la page et par l'export CSV."""
+    cond_fam, params_fam = _tb_condition_familles(familles_choisies)
+    atx = filtre_atx()
+    cond_atx = " AND UNITE.ATX_ID = ?" if atx is not None else ""
+    params = params_fam + ([atx] if atx is not None else [])
+
+    par_statut = [dict(r) for r in db.execute(
+        """SELECT COALESCE(STATUT.STA_LIBELLE, 'Non renseigné') AS libelle,
+                  COUNT(*) AS n
+           FROM BMO LEFT JOIN STATUT ON STATUT.STA_ID = BMO.STA_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           WHERE 1=1""" + cond_fam + cond_atx +
+        " GROUP BY STATUT.STA_ID ORDER BY STATUT.STA_TRI", params).fetchall()]
+
+    par_famille = [dict(r) for r in db.execute(
+        """SELECT COALESCE(FAMILLE.FAM_LIBELLE, 'Non renseignée') AS famille,
+                  COALESCE(SOUS_FAMILLE.SFA_LIBELLE, '—') AS sous_famille,
+                  COUNT(*) AS n
+           FROM BMO LEFT JOIN FAMILLE ON FAMILLE.FAM_ID = BMO.FAM_ID
+           LEFT JOIN SOUS_FAMILLE ON SOUS_FAMILLE.SFA_ID = BMO.SFA_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           WHERE 1=1""" + cond_fam + cond_atx +
+        " GROUP BY 1, 2 ORDER BY 1, 2", params).fetchall()]
+
+    par_atx = [dict(r) for r in db.execute(
+        """SELECT COALESCE(ATX.ATX_LIBELLE, '—') AS atx,
+                  COALESCE(UNITE.UNI_LIBELLE, '—') AS unite, COUNT(*) AS n
+           FROM BMO LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
+           WHERE 1=1""" + cond_fam + cond_atx +
+        " GROUP BY 1, 2 ORDER BY 1, 2", params).fetchall()]
+
+    top_marques = [dict(r) for r in db.execute(
+        """SELECT COALESCE(BMO.BMO_MAR, '—') AS marque,
+                  COALESCE(BMO.BMO_MOD, '—') AS modele, COUNT(*) AS n
+           FROM BMO LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           WHERE 1=1""" + cond_fam + cond_atx +
+        " GROUP BY 1, 2 ORDER BY n DESC, 1, 2 LIMIT 10", params).fetchall()]
+
+    tranches = {"moins5": 0, "5a10": 0, "10a15": 0, "plus15": 0, "inconnu": 0}
+    for l in db.execute(
+            "SELECT BMO.BMO_DATEHA FROM BMO"
+            " LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"
+            " WHERE 1=1" + cond_fam + cond_atx, params).fetchall():
+        age = _anciennete_annees(l["BMO_DATEHA"])
+        if age is None:
+            tranches["inconnu"] += 1
+        elif age < 5:
+            tranches["moins5"] += 1
+        elif age < 10:
+            tranches["5a10"] += 1
+        elif age < 15:
+            tranches["10a15"] += 1
+        else:
+            tranches["plus15"] += 1
+
+    dernieres = {r["BMO_ID"]: r["derniere"] for r in db.execute(
+        "SELECT BMO_ID, MAX(HCO_DATE_HC) AS derniere FROM HCO GROUP BY BMO_ID")}
+    engins_scope = db.execute(
+        "SELECT BMO.ID FROM BMO LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"
+        " WHERE 1=1" + cond_fam + cond_atx, params).fetchall()
+    aujourdhui = datetime.now()
+    seuils = {"3mois": 0, "6mois": 0, "12mois": 0, "jamais": 0}
+    for l in engins_scope:
+        derniere = dernieres.get(l["ID"])
+        if not derniere:
+            seuils["jamais"] += 1
+            seuils["12mois"] += 1
+            seuils["6mois"] += 1
+            seuils["3mois"] += 1
+            continue
+        try:
+            d = datetime.strptime(str(derniere)[:10], "%Y-%m-%d")
+        except ValueError:
+            d = None
+        if d is None:
+            continue
+        jours = (aujourdhui - d).days
+        if jours > 365:
+            seuils["12mois"] += 1
+            seuils["6mois"] += 1
+            seuils["3mois"] += 1
+        elif jours > 182:
+            seuils["6mois"] += 1
+            seuils["3mois"] += 1
+        elif jours > 91:
+            seuils["3mois"] += 1
+
+    depuis = (aujourdhui - timedelta(days=365)).strftime("%Y-%m-%d")
+    heures = [dict(r) for r in db.execute(
+        """SELECT HCO.BMO_ID AS ID,
+                  COALESCE(BMO.BMO_MAR, '') || ' ' || COALESCE(BMO.BMO_MOD, '')
+                      AS equipement,
+                  COALESCE(BMO.BMO_IMMAT, '') AS immat,
+                  ROUND(MAX(HCO.HCO_VALEUR_HC) - MIN(HCO.HCO_VALEUR_HC), 1)
+                      AS heures
+           FROM HCO JOIN BMO ON BMO.ID = HCO.BMO_ID
+           LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+           WHERE HCO.HCO_DATE_HC >= ?""" + cond_fam + cond_atx +
+        " GROUP BY HCO.BMO_ID", [depuis] + params).fetchall()]
+    actifs = sorted([h for h in heures if (h["heures"] or 0) > 0],
+                    key=lambda h: -h["heures"])[:10]
+    dormants = sorted([h for h in heures if (h["heures"] or 0) == 0
+                       or h not in actifs], key=lambda h: h["heures"] or 0)[:10]
+
+    return {"par_statut": par_statut, "par_famille": par_famille,
+            "par_atx": par_atx, "top_marques": top_marques,
+            "anciennete": tranches, "compteurs": seuils,
+            "actifs": actifs, "dormants": dormants}
+
+
+@app.route("/tableau-bord")
+def tableau_bord():
+    u = utilisateur_courant()
+    if u is None or not u["admin"]:
+        abort(403)
+    familles_choisies = request.args.getlist("fam")
+    donnees = _donnees_tableau_bord(get_db(), familles_choisies)
+    return render_template("tableau_bord.html", donnees=donnees,
+                           familles_choisies=familles_choisies)
+
+
+@app.route("/tableau-bord/export/<slug>")
+def tableau_bord_export(slug):
+    u = utilisateur_courant()
+    if u is None or not u["admin"]:
+        abort(403)
+    familles_choisies = request.args.getlist("fam")
+    d = _donnees_tableau_bord(get_db(), familles_choisies)
+    if slug == "statuts":
+        entete = ["Statut", "Nombre d'équipements"]
+        lignes = [[s["libelle"], s["n"]] for s in d["par_statut"]]
+    elif slug == "familles":
+        entete = ["Famille", "Sous-famille", "Nombre d'équipements"]
+        lignes = [[f["famille"], f["sous_famille"], f["n"]]
+                  for f in d["par_famille"]]
+    elif slug == "atx":
+        entete = ["Agence travaux (ATX)", "Unité de Production (UP)",
+                  "Nombre d'équipements"]
+        lignes = [[a["atx"], a["unite"], a["n"]] for a in d["par_atx"]]
+    elif slug == "marques":
+        entete = ["Marque", "Modèle", "Nombre d'équipements"]
+        lignes = [[m["marque"], m["modele"], m["n"]]
+                  for m in d["top_marques"]]
+    elif slug == "anciennete":
+        entete = ["Tranche d'ancienneté", "Nombre d'équipements"]
+        libelles = [("moins5", "Moins de 5 ans"), ("5a10", "5 à 10 ans"),
+                    ("10a15", "10 à 15 ans"), ("plus15", "15 ans et plus"),
+                    ("inconnu", "Date d'acquisition inconnue")]
+        lignes = [[lib, d["anciennete"][cle]] for cle, lib in libelles]
+    elif slug == "compteurs":
+        entete = ["Situation du relevé de compteur", "Nombre d'équipements"]
+        libelles = [("3mois", "Pas de relevé depuis plus de 3 mois"),
+                    ("6mois", "Pas de relevé depuis plus de 6 mois"),
+                    ("12mois", "Pas de relevé depuis plus de 12 mois"),
+                    ("jamais", "Jamais relevé")]
+        lignes = [[lib, d["compteurs"][cle]] for cle, lib in libelles]
+    elif slug == "heures":
+        entete = ["Catégorie", "Équipement", "Immatriculation",
+                  "Heures parcourues (12 derniers mois)"]
+        lignes = ([["Actif", a["equipement"], a["immat"], a["heures"]]
+                   for a in d["actifs"]]
+                  + [["Dormant", m["equipement"], m["immat"], m["heures"]]
+                     for m in d["dormants"]])
+    else:
+        abort(404)
+    return exporter_csv(entete, lignes)
+
+
 @app.route("/carte/marqueurs")
 def carte_marqueurs_json():
     """P3 : marqueurs de la carte en JSON, sans jamais bloquer : les CP pas
@@ -1310,12 +1511,15 @@ def carte_marqueurs_json():
 @app.route("/engins")
 def engins():
     filtres = {c: request.args.get(c, "").strip()
-               for c in ("q", "id", "imm", "sta", "eta", "uni",
+               for c in ("q", "id", "imm", "sta", "uni", "atx",
                          "val", "loc")}
     # v2.0.2/v2.0.3 : familles et sous-familles multiples (cases a cocher
     # ou fam=9,2 / sfa=56,57 dans l'URL).
     filtres["fam"] = ",".join(request.args.getlist("fam"))
     filtres["sfa"] = ",".join(request.args.getlist("sfa"))
+    # v2.2.2 : filtre Agence travaux (ATX), visible seulement de ceux qui
+    # voient tout le parc (le template masque le champ pour les autres) ; le
+    # filtre Etat a ete retire a la demande (la colonne reste affichee).
     liste = requete_engins(filtres, filtre_atx())
     aucune_immat = False
     if filtres.get("imm"):
@@ -2732,6 +2936,29 @@ def importer_ligne(db, ligne, note=None):
     return ligne["type"], sin_id
 
 
+def _rendre_apercu(db, saisies, fichier_nom):
+    """v2.2.2 : ré-analyse l'ensemble des saisies du fichier d'échange et
+    ré-affiche l'écran de vérification. Réutilisé après une correction, un
+    import forcé ou une demande d'exception : l'écran reste cohérent et le
+    fichier d'échange est resérialisé avec les valeurs à jour (converti en
+    .bmo si l'utilisateur était parti d'une feuille Excel)."""
+    deja = {ligne["UUID"]: ligne["RAPATRIE_LE"] for ligne in db.execute(
+        "SELECT UUID, RAPATRIE_LE FROM TERRAIN_IMPORT")}
+    lignes = [analyser_saisie(db, filtre_atx(), s, deja) for s in saisies]
+    nom = fichier_nom or "rapatriement.bmo"
+    if not nom.lower().endswith((".bmo", ".json")):
+        nom = (nom.rsplit(".", 1)[0] + ".bmo") if "." in nom else (nom + ".bmo")
+    contenu = json.dumps({"version_fiche": 1, "saisies": saisies},
+                         ensure_ascii=False).encode("utf-8")
+    return render_template(
+        "terrain_rapatrier.html", lignes=lignes,
+        ok=sum(1 for l in lignes if l["etat"] == "ok"),
+        conflits=sum(1 for l in lignes if l["etat"] == "conflit"),
+        doublons=sum(1 for l in lignes if l["etat"] == "doublon"),
+        fichier_b64=base64.b64encode(contenu).decode("ascii"),
+        fichier_nom=nom)
+
+
 def appliquer_correction(form, idx, saisie):
     """Applique sur une copie de la saisie les corrections saisies sur
     l'écran de vérification (valeur / date de relevé d'un compteur).
@@ -2777,39 +3004,57 @@ def terrain_rapatrier_confirmer():
     if maj_idx is not None and int(maj_idx) < len(saisies):
         saisies[int(maj_idx)] = appliquer_correction(
             request.form, maj_idx, saisies[int(maj_idx)])
-        deja_maj = {ligne["UUID"]: ligne["RAPATRIE_LE"] for ligne in db.execute(
-            "SELECT UUID, RAPATRIE_LE FROM TERRAIN_IMPORT")}
-        lignes = [analyser_saisie(db, filtre_atx(), s, deja_maj)
-                  for s in saisies]
         flash("Saisie mise à jour : vérifiez son nouvel état ci-dessous.",
               "ok")
-        nom = request.form.get("fichier_nom") or "rapatriement.bmo"
-        if not nom.lower().endswith((".bmo", ".json")):
-            nom = (nom.rsplit(".", 1)[0] + ".bmo") if "." in nom else (nom + ".bmo")
-        contenu_corrige = json.dumps({"version_fiche": 1, "saisies": saisies},
-                                     ensure_ascii=False).encode("utf-8")
-        return render_template(
-            "terrain_rapatrier.html", lignes=lignes,
-            ok=sum(1 for l in lignes if l["etat"] == "ok"),
-            conflits=sum(1 for l in lignes if l["etat"] == "conflit"),
-            doublons=sum(1 for l in lignes if l["etat"] == "doublon"),
-            fichier_b64=base64.b64encode(contenu_corrige).decode("ascii"),
-            fichier_nom=nom)
-    deja = {ligne["UUID"] for ligne in db.execute(
-        "SELECT UUID FROM TERRAIN_IMPORT")}
-    admin = utilisateur_courant()["admin"] if utilisateur_courant() else False
-    importes = {"compteur": 0, "intervention": 0, "sinistre": 0}
-    sinistres_importes = []
-    ecartees = []
-    demandes = 0
-    for idx, saisie in enumerate(saisies):
-        idx = str(idx)
-        # v2.2.0 : demande d'import forcé vers l'admin (utilisateurs non-admin)
-        if request.form.get(f"demander_{idx}"):
-            motif = request.form.get(f"motif_demander_{idx}", "").strip()
-            if not motif:
-                ecartees.append(f"demande non transmise (motif obligatoire)")
-                continue
+        return _rendre_apercu(db, saisies, request.form.get("fichier_nom"))
+    # v2.2.2 : les anciennes cases à cocher « Importer quand même » et
+    # « Demander un import forcé » deviennent des BOUTONS à action immédiate.
+    # Un clic déclenche l'action tout de suite (import tracé côté admin,
+    # demande transmise côté agent) puis ré-affiche l'écran de vérification.
+    forcer_idx = next((k[7:] for k in request.form
+                       if k.startswith("forcer_") and k[7:].isdigit()), None)
+    demander_idx = next((k[9:] for k in request.form
+                         if k.startswith("demander_")
+                         and k[9:].isdigit()), None)
+    admin = utilisateur_courant() is not None and utilisateur_courant()["admin"]
+    if forcer_idx is not None and int(forcer_idx) < len(saisies):
+        if not admin:
+            flash("Import forcé réservé à l'administrateur.", "erreur")
+            return _rendre_apercu(db, saisies, request.form.get("fichier_nom"))
+        motif = request.form.get(f"motif_forcer_{forcer_idx}", "").strip()
+        if not motif:
+            flash("Import forcé refusé : le motif est obligatoire.", "erreur")
+            return _rendre_apercu(db, saisies, request.form.get("fichier_nom"))
+        deja = {ligne["UUID"] for ligne in db.execute(
+            "SELECT UUID FROM TERRAIN_IMPORT")}
+        ligne = analyser_saisie(db, filtre_atx(), saisies[int(forcer_idx)],
+                                deja)
+        if ligne["etat"] == "doublon" or ligne.get("engin") is None:
+            flash(f"Import forcé impossible ({ligne['message']}).", "erreur")
+            return _rendre_apercu(db, saisies, request.form.get("fichier_nom"))
+        type_importe, sin_id = importer_ligne(
+            db, ligne, note=f"import forcé par {ldap_courant()} — {motif}")
+        db.commit()
+        message = f"Ligne importée immédiatement (import forcé tracé : {motif})."
+        if sin_id is not None:
+            message += f" Sinistre créé : SIN-{sin_id:06d}."
+        flash(message, "ok")
+        return _rendre_apercu(db, saisies, request.form.get("fichier_nom"))
+    if demander_idx is not None and int(demander_idx) < len(saisies):
+        motif = request.form.get(f"motif_demander_{demander_idx}", "").strip()
+        if not motif:
+            flash("Demande non transmise : le motif est obligatoire.",
+                  "erreur")
+            return _rendre_apercu(db, saisies, request.form.get("fichier_nom"))
+        saisie = saisies[int(demander_idx)]
+        deja_demande = db.execute(
+            """SELECT 1 FROM DEMANDE_EXCEPTION
+               WHERE UUID = ? AND ETAT = 'en attente'""",
+            (str(saisie.get("uuid") or ""),)).fetchone()
+        if deja_demande:
+            flash("Une demande est déjà en attente pour cette saisie : "
+                  "rien n'a été renvoyé.", "erreur")
+        else:
             db.execute(
                 """INSERT INTO DEMANDE_EXCEPTION (UUID, TYPE, CONTENU,
                    FICHIER_NOM, DEMANDE_PAR, DEMANDE_LE, MOTIF)
@@ -2818,42 +3063,24 @@ def terrain_rapatrier_confirmer():
                  json.dumps(saisie, ensure_ascii=False),
                  request.form.get("fichier_nom") or "",
                  ldap_courant(), now(), motif))
-            demandes += 1
+            db.commit()
+            flash("Demande transmise à l'administrateur (motif enregistré) : "
+                  "il acceptera ou refusera l'import depuis l'onglet "
+                  "Administration.", "ok")
+        return _rendre_apercu(db, saisies, request.form.get("fichier_nom"))
+    # Import « normal » : uniquement les lignes cochées dont l'analyse est OK
+    # (les anomalies passent désormais par les boutons ci-dessus).
+    deja = {ligne["UUID"] for ligne in db.execute(
+        "SELECT UUID FROM TERRAIN_IMPORT")}
+    importes = {"compteur": 0, "intervention": 0, "sinistre": 0}
+    sinistres_importes = []
+    for idx, saisie in enumerate(saisies):
+        if str(idx) not in request.form.getlist("choisir"):
             continue
         ligne = analyser_saisie(db, filtre_atx(), saisie, deja)
-        note = None
-        if request.form.get(f"forcer_{idx}"):
-            # import forcé : réservé aux admins, motif obligatoire,
-            # l'équipement doit exister et être visible (sinon rien
-            # n'est importable du tout).
-            motif = request.form.get(f"motif_forcer_{idx}", "").strip()
-            if not admin:
-                ecartees.append("import forcé réservé à l'administrateur")
-                continue
-            if not motif:
-                ecartees.append(f"{ligne.get('engin') or 'ligne'} : import "
-                                f"forcé refusé (motif obligatoire)")
-                continue
-            if ligne["etat"] == "doublon" or ligne.get("engin") is None:
-                ecartees.append(f"{ligne.get('engin') or 'ligne'} : import "
-                                f"forcé impossible ({ligne['message']})")
-                continue
-            note = f"import forcé par {ldap_courant()} — {motif}"
-        elif request.form.get(f"corriger_{idx}"):
-            saisie = appliquer_correction(request.form, idx, saisie)
-            ligne = analyser_saisie(db, filtre_atx(), saisie, deja)
-            if ligne["etat"] != "ok":
-                ecartees.append(f"{ligne.get('engin') or 'ligne'} : toujours "
-                                f"en anomalie ({ligne['message']})")
-                continue
-            note = f"corrigée au rapatriement par {ldap_courant()}"
-        elif str(idx) not in request.form.getlist("choisir"):
+        if ligne["etat"] != "ok":
             continue
-        # un import forcé (note tracée) s'applique même si la ligne reste
-        # en anomalie : c'est sa raison d'être.
-        if ligne["etat"] != "ok" and note is None:
-            continue
-        type_importe, sin_id = importer_ligne(db, ligne, note)
+        type_importe, sin_id = importer_ligne(db, ligne)
         if sin_id is not None:
             sinistres_importes.append(sin_id)
         deja.add(ligne["uuid"])
@@ -2865,12 +3092,7 @@ def terrain_rapatrier_confirmer():
     if sinistres_importes:
         numeros = ", ".join(f"SIN-{n:06d}" for n in sinistres_importes)
         message += f" Sinistre(s) créé(s) : {numeros}."
-    if demandes:
-        message += (f" {demandes} demande(s) d'import forcé transmise(s) à "
-                    f"l'administrateur.")
     flash(message, "ok")
-    for ecartee in ecartees:
-        flash(ecartee, "erreur")
     return redirect(url_for("terrain"))
 
 

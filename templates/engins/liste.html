@@ -61,21 +61,23 @@
       {% endfor %}
     </select>
   </div>
+  {% if courant and courant.tout %}
+  <div class="champ">
+    <label for="atx">Agence travaux (ATX)</label>
+    <select id="atx" name="atx">
+      <option value="">Toutes</option>
+      {% for a in atx() %}
+      <option value="{{ a['ATX_ID'] }}" {% if filtres.atx == a['ATX_ID']|string %}selected{% endif %}>{{ a['ATX_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
   <div class="champ">
     <label for="sta">Statut</label>
     <select id="sta" name="sta">
       <option value="">Tous</option>
       {% for s in statuts() %}
       <option value="{{ s['STA_ID'] }}" {% if filtres.sta == s['STA_ID']|string %}selected{% endif %}>{{ s['STA_LIBELLE'] }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="champ">
-    <label for="eta">État</label>
-    <select id="eta" name="eta">
-      <option value="">Tous</option>
-      {% for e in etats() %}
-      <option value="{{ e['ETA_ID'] }}" {% if filtres.eta == e['ETA_ID']|string %}selected{% endif %}>{{ e['ETA_LIBELLE'] }}</option>
       {% endfor %}
     </select>
   </div>

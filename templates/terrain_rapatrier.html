@@ -15,7 +15,8 @@
 {% if ok == 0 %}
 <div class="bandeau-alerte">Aucune ligne à importer : toutes les saisies sont
 des doublons ou des lignes en anomalie. Ouvrez « Corriger / traiter cette
-saisie » pour corriger un compteur, ou annulez et recommencez.</div>
+saisie » pour corriger un compteur ou forcer / demander la valeur, ou annulez
+et recommencez.</div>
 {% endif %}
 
 <form class="formulaire" method="post"
@@ -74,23 +75,33 @@ saisie » pour corriger un compteur, ou annulez et recommencez.</div>
             l'import forcé ou la demande d'exception ci-dessous.</small>
             {% endif %}
             {% if courant and courant.admin %}
+            <!-- v2.2.2 : bouton d'action immédiate (plus de case à cocher) -->
             <div class="ligne-formulaire action-exception">
-              <label class="coche-libre">
-                <input type="checkbox" name="forcer_{{ loop.index0 }}" value="1">
-                Importer quand même (administrateur)</label>
               <label>Motif obligatoire
                 <input type="text" name="motif_forcer_{{ loop.index0 }}"
                        placeholder="ex. : relevé confirmé par le conducteur"></label>
+              <div>
+                <button class="bouton" type="submit" name="forcer_{{ loop.index0 }}"
+                        value="1">⚠ Forcer la valeur</button>
+              </div>
             </div>
+            <small>Le bouton importe <strong>immédiatement</strong> cette saisie
+            malgré l'anomalie ; l'import est tracé avec votre motif. Rien d'autre
+            n'est importé par ce clic.</small>
             {% else %}
+            <!-- v2.2.2 : demande transmise immédiatement à l'administrateur -->
             <div class="ligne-formulaire action-exception">
-              <label class="coche-libre">
-                <input type="checkbox" name="demander_{{ loop.index0 }}" value="1">
-                Demander à l'administrateur un import forcé</label>
               <label>Motif obligatoire
                 <input type="text" name="motif_demander_{{ loop.index0 }}"
                        placeholder="ex. : compteur remplacé, nouvelle valeur de référence"></label>
+              <div>
+                <button class="bouton" type="submit" name="demander_{{ loop.index0 }}"
+                        value="1">⚖ Demander à l'administrateur de forcer la valeur</button>
+              </div>
             </div>
+            <small>Le bouton transmet <strong>immédiatement</strong> la demande à
+            l'administrateur avec votre motif ; il décidera de l'import. Si une
+            demande identique attend déjà, elle n'est pas renvoyée.</small>
             {% endif %}
           </div>
         </details>

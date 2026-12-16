@@ -10,21 +10,31 @@
 <script src="{{ url_for('static', filename='menu.js') }}" defer></script>
 </head>
 <body>
+<!-- v2.2.2 : barre du haut allégée (option A). 6 liens principaux avec
+     icônes, fonctions d'administration regroupées dans un menu déroulant,
+     session compacte avec menu (rôle, vue utilisateur, quitter). -->
 <header>
   <a class="logo" href="{{ url_for('accueil') }}"><img class="logo-icone" src="{{ url_for('icone_bmo') }}" alt=""> BMO 2.0</a>
   <nav>
-    <a href="{{ url_for('accueil') }}" {% if request.endpoint == 'accueil' %}class="actif"{% endif %}>Accueil</a>
-    <a href="{{ url_for('engins') }}" {% if request.endpoint and request.endpoint.startswith('engin') %}class="actif"{% endif %}>Équipements</a>
-    <a href="{{ url_for('interventions') }}" {% if request.endpoint and request.endpoint.startswith('intervention') %}class="actif"{% endif %}>Interventions</a>
-    <a href="{{ url_for('sinistres') }}" {% if request.endpoint and request.endpoint.startswith('sinistre') %}class="actif"{% endif %}>Sinistres</a>
-    <a href="{{ url_for('terrain') }}" {% if request.endpoint and request.endpoint.startswith('terrain') %}class="actif"{% endif %}>Mode déconnecté</a>
+    <a href="{{ url_for('accueil') }}" {% if request.endpoint == 'accueil' %}class="actif"{% endif %}>🏠 Accueil</a>
     {% if courant and courant.admin %}
-    <a href="{{ url_for('referentiels') }}" {% if request.endpoint and request.endpoint.startswith('referentiel') %}class="actif"{% endif %}>Référentiels</a>
-    <a href="{{ url_for('utilisateurs') }}" {% if request.endpoint == 'utilisateurs' %}class="actif"{% endif %}>Utilisateurs</a>
-    <a href="{{ url_for('importer') }}" {% if request.endpoint == 'importer' %}class="actif"{% endif %}>Import Excel</a>
-    {% if demandes_exception %}
-    <a href="{{ url_for('demandes_exception') }}" {% if request.endpoint == 'demandes_exception' %}class="actif"{% endif %}>⚖ Demandes ({{ demandes_exception }})</a>
+    <a href="{{ url_for('tableau_bord') }}" {% if request.endpoint == 'tableau_bord' %}class="actif"{% endif %}>📊 Tableau de bord</a>
     {% endif %}
+    <a href="{{ url_for('engins') }}" {% if request.endpoint and request.endpoint.startswith('engin') %}class="actif"{% endif %}>🚜 Équipements</a>
+    <a href="{{ url_for('interventions') }}" {% if request.endpoint and request.endpoint.startswith('intervention') %}class="actif"{% endif %}>🔧 Interventions</a>
+    <a href="{{ url_for('sinistres') }}" {% if request.endpoint and request.endpoint.startswith('sinistre') %}class="actif"{% endif %}>🔥 Sinistres</a>
+    <a href="{{ url_for('terrain') }}" {% if request.endpoint and request.endpoint.startswith('terrain') %}class="actif"{% endif %}>📴 Mode déconnecté</a>
+    {% if courant and courant.admin %}
+    <div class="menu-deroulant menu-admin">
+      <button type="button" class="menu-bouton" aria-haspopup="true"
+              aria-expanded="false">⚙ Administration</button>
+      <div class="menu-liste">
+        <a href="{{ url_for('referentiels') }}">Référentiels</a>
+        <a href="{{ url_for('utilisateurs') }}">Utilisateurs</a>
+        <a href="{{ url_for('importer') }}">Import Excel</a>
+        <a href="{{ url_for('demandes_exception') }}">⚖ Demandes{% if demandes_exception %} <span class="badge-compte">{{ demandes_exception }}</span>{% endif %}</a>
+      </div>
+    </div>
     {% endif %}
     <div class="menu-export">
       <button type="button" class="bouton-export" id="bouton-export"
@@ -37,15 +47,21 @@
     </div>
   </nav>
   {% if courant %}
-  <div class="session">{{ courant['nom'] }}{% if not courant['admin'] %} — {% if courant['tout'] %}toutes les données{% else %}{{ courant['atx_id'] or 'ATX non défini' }}{% endif %}{% else %} — administrateur{% endif %}
-    {% if courant['admin'] %}
-    <form method="post" action="{{ url_for('activer_vue_utilisateur') }}" class="form-quitter">
-      <button type="submit" class="bouton mini" title="Voir l'application comme un agent (les fonctions d'admin sont masquées, tout le parc reste visible)">👁 Vue utilisateur</button>
-    </form>
-    {% endif %}
-    <form method="post" action="{{ url_for('quitter') }}" class="form-quitter">
-      <button type="submit" class="bouton mini" title="Arrête l'application sur ce poste (le serveur local est fermé)">Quitter</button>
-    </form>
+  <div class="menu-deroulant menu-session">
+    <button type="button" class="menu-bouton menu-session-bouton"
+            aria-haspopup="true" aria-expanded="false"
+            title="Session : {{ courant['nom'] }}{% if courant['admin'] %} (administrateur){% endif %}">{{ courant['nom'] }} ⌄</button>
+    <div class="menu-liste">
+      <span class="session-role">{{ courant['nom'] }}{% if courant['admin'] %} — administrateur{% else %} — {% if courant['tout'] %}toutes les données{% else %}{{ courant['atx_id'] or 'ATX non défini' }}{% endif %}{% endif %}</span>
+      {% if courant['admin'] %}
+      <form method="post" action="{{ url_for('activer_vue_utilisateur') }}" class="form-quitter">
+        <button type="submit" title="Voir l'application comme un agent (les fonctions d'admin sont masquées, tout le parc reste visible)">👁 Vue utilisateur</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('quitter') }}" class="form-quitter">
+        <button type="submit" title="Arrête l'application sur ce poste (le serveur local est fermé)">Quitter</button>
+      </form>
+    </div>
   </div>
   {% endif %}
 </header>

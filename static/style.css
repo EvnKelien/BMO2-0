@@ -27,7 +27,8 @@ nav a {
   color: #dcebe1; text-decoration: none; padding: 16px 14px; display: inline-block;
 }
 nav a:hover { background: rgba(255,255,255,.12); color: #fff; }
-nav a.actif { color: #fff; box-shadow: inset 0 -3px 0 #fff; }
+/* v2.2.2 : lien actif en pastille (plus lisible que le simple souligné). */
+nav a.actif { color: #fff; background: rgba(255,255,255,.22); border-radius: 999px; padding: 8px 14px; margin: 6px 0; box-shadow: none; }
 /* v2.0.3 : un seul bouton Export avec menu déroulant (à la place des 3 liens) */
 .menu-export { margin-left: auto; position: relative; }
 .bouton-export { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
@@ -36,8 +37,25 @@ nav a.actif { color: #fff; box-shadow: inset 0 -3px 0 #fff; }
 .menu-export.ouvert .menu-export-liste { display: block; }
 .menu-export-liste a { display: block; color: var(--texte); padding: 8px 10px; border-radius: 6px; font-size: 13px; }
 .menu-export-liste a:hover { background: #eef4ee; color: var(--vert); }
-.session { font-size: 12.5px; color: #dcebe1; padding: 4px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 12px; }
-.session { display: inline-flex; align-items: center; gap: 8px; }
+/* v2.2.2 : menus déroulants génériques de la barre du haut (Administration,
+   session). Même principe que le menu Export : bouton + liste absolue. */
+.menu-deroulant { position: relative; display: inline-flex; align-items: center; }
+.menu-bouton { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.menu-bouton:hover, .menu-deroulant.ouvert .menu-bouton { background: rgba(255,255,255,.28); }
+.menu-liste { display: none; position: absolute; right: 0; top: calc(100% + 8px); background: #fff; border: 1px solid #dfe3df; border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.18); min-width: 190px; z-index: 1300; padding: 6px; }
+.menu-deroulant.ouvert .menu-liste { display: block; }
+.menu-liste a { display: block; color: var(--texte); padding: 8px 10px; border-radius: 6px; font-size: 13px; text-decoration: none; }
+.menu-liste a:hover { background: #eef4ee; color: var(--vert); }
+/* Badge orange du nombre de demandes d'exception en attente. */
+.badge-compte { display: inline-block; background: var(--orange); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 7px; margin-left: 4px; }
+/* Session compacte : pilule à droite, menu au clic. */
+.menu-session { margin-left: 4px; }
+.menu-session .menu-session-bouton { max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-role { display: block; padding: 6px 10px 8px; font-size: 12px; color: var(--gris); border-bottom: 1px solid #eef0ee; margin-bottom: 4px; white-space: nowrap; }
+.menu-session .form-quitter { display: block; margin: 0; }
+.menu-session .form-quitter button { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--texte); padding: 8px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.menu-session .form-quitter button:hover { background: #eef4ee; color: var(--vert); }
+.session { font-size: 12.5px; color: #dcebe1; padding: 4px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 12px; display: inline-flex; align-items: center; gap: 8px; }
 .form-quitter { display: inline; margin: 0; }
 .form-quitter .bouton { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.35); }
 .form-quitter .bouton:hover { background: rgba(255,255,255,.28); }
@@ -203,3 +221,33 @@ details.correction-saisie summary { cursor: pointer; color: var(--orange); font-
 .demande-exception .decision-enregistree { color: var(--gris); font-size: 13.5px; }
 .form-decision { display: grid; gap: 8px; }
 .form-decision .coche-libre { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; }
+
+/* ------------------------------------------------------------------ v2.2.2
+   Tableau de bord (admin) : filtre familles a coches + widgets en cartes,
+   chaque widget avec double export (image PNG et CSV). */
+.page-tb { display: grid; gap: 16px; }
+.filtre-tb { background: var(--carte); border-radius: 10px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.filtre-tb .champ { margin: 0; }
+.grille-tb { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.widget { background: var(--carte); border-radius: 10px; padding: 14px 16px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.widget.grande { grid-column: 1 / -1; }
+.widget-entete { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.widget-entete h3 { margin: 0; font-size: 15.5px; flex: 1; }
+.widget-actions { display: flex; gap: 6px; }
+.widget-actions button { background: #eef4ee; color: var(--vert); border: 1px solid #cfe3d6; border-radius: 6px; padding: 3px 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.widget-actions button:hover { background: var(--vert-clair); }
+.widget .sous-titre { color: var(--gris); font-size: 12.5px; margin: -4px 0 10px; }
+.widget table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.widget table th, .widget table td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #eef0ee; }
+.widget table td.n, .widget table th.n { text-align: right; }
+.widget .vide { color: var(--gris); font-size: 13px; }
+/* Graphiques SVG generes cote client. */
+.widget svg { display: block; width: 100%; height: auto; }
+.widget svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+.bande-h { fill: var(--vert); }
+.bande-h:hover { fill: #2a8a50; }
+.etiquette-svg { font-size: 11px; fill: var(--texte); }
+.etiquette-valeur { font-size: 11px; font-weight: 700; fill: var(--texte); }
+.axe-svg { stroke: #d7dcd8; stroke-width: 1; }
+.widget-actions .bouton-lien-csv { background: #eef4ee; color: var(--vert); border: 1px solid #cfe3d6; border-radius: 6px; padding: 3px 9px; font-size: 12px; font-weight: 600; text-decoration: none; }
+.widget-actions .bouton-lien-csv:hover { background: var(--vert-clair); }

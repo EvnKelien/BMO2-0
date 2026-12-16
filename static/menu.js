@@ -2,12 +2,16 @@
    - bouton « Export » de la barre du haut ;
    - filtres « Familles » et « Sous-familles » à cases à cocher de la page
      Équipements (aucune coche = toutes ; les sous-familles proposées suivent
-     les familles cochées). */
+     les familles cochées).
+   v2.2.2 : menus génériques « .menu-deroulant » de la nouvelle barre du haut
+   (bouton .menu-bouton + liste .menu-liste) : menu « Administration » et menu
+   de session. Même mécanique d'ouverture/fermeture que les autres menus. */
 (function () {
   "use strict";
 
   function fermer(tous) {
-    var ouverts = tous || document.querySelectorAll(".menu-export.ouvert, .menu-coches.ouvert");
+    var ouverts = tous || document.querySelectorAll(
+      ".menu-export.ouvert, .menu-coches.ouvert, .menu-deroulant.ouvert");
     for (var i = 0; i < ouverts.length; i++) {
       ouverts[i].classList.remove("ouvert");
       var bouton = ouverts[i].querySelector("button");
@@ -90,6 +94,12 @@
     if (boutonExport) {
       brancher_bouton(boutonExport.parentElement, boutonExport);
     }
+    /* v2.2.2 : menus déroulants génériques de la barre du haut. */
+    var deroulants = document.querySelectorAll(".menu-deroulant");
+    for (var d = 0; d < deroulants.length; d++) {
+      var boutonMenu = deroulants[d].querySelector(".menu-bouton");
+      if (boutonMenu) brancher_bouton(deroulants[d], boutonMenu);
+    }
     var zones = document.querySelectorAll(".menu-coches");
     for (var i = 0; i < zones.length; i++) {
       brancher_menu_coches(zones[i]);
@@ -100,7 +110,8 @@
        premier clic, ce qui empêchait de voir le filtrage à l'œuvre. La
        fermeture reste déclenchée par un clic en dehors, ou par Échap. */
     document.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest(".menu-export, .menu-coches")) {
+      if (e.target.closest && e.target.closest(
+          ".menu-export, .menu-coches, .menu-deroulant")) {
         return;
       }
       fermer();

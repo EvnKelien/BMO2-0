@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block titre %}Tableau de bord — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>📊 Tableau de bord du parc</h1>
+</div>
+
+<div class="page-tb">
+  <!-- v2.2.2 : filtre familles à coches, recalcule tous les widgets -->
+  <form class="filtre-tb" method="get">
+    <div class="champ" style="flex:2">
+      <label>Familles (aucune coche = toutes)</label>
+      <div class="menu-coches" data-menu="familles">
+        <button type="button" class="menu-coches-bouton" aria-haspopup="true"
+                aria-expanded="false">Toutes</button>
+        <div class="menu-coches-liste">
+          {% set familles_choisies = familles_choisies %}
+          {% for f in familles() %}
+          <label class="coche">
+            <input type="checkbox" name="fam" value="{{ f['FAM_ID'] }}"
+                   data-libelle="{{ f['FAM_LIBELLE'] }}"
+                   {% if f['FAM_ID']|string in familles_choisies %}checked{% endif %}>
+            {{ f['FAM_LIBELLE'] }}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <button class="bouton" type="submit">Appliquer</button>
+    <a class="bouton secondaire" href="{{ url_for('tableau_bord') }}">Toutes les familles</a>
+  </form>
+
+  <div class="grille-tb">
+
+    <div class="widget" data-slug="statuts">
+      <div class="widget-entete">
+        <h3>Synthèse des statuts</h3>
+        <div class="widget-actions">
+          <button type="button" data-export="png">📷 PNG</button>
+          <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='statuts', fam=familles_choisies) }}">📊 CSV</a>
+        </div>
+      </div>
+      <p class="sous-titre">Répartition des équipements par statut (aucun relevé d'intervention ici)</p>
+      <svg id="svg-statuts" width="640" height="60"></svg>
+    </div>
+
+    <div class="widget grande" data-slug="familles">
+      <div class="widget-entete">
+        <h3>Parc par famille / sous-famille</h3>
+        <div class="widget-actions">
+          <button type="button" data-export="png">📷 PNG</button>
+          <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='familles', fam=familles_choisies) }}">📊 CSV</a>
+        </div>
+      </div>
+      {% if donnees.par_famille %}
+      <table>
+        <thead><tr><th>Famille</th><th>Sous-famille</th><th class="n">Nombre</th></tr></thead>
+        <tbody>
+          {% for f in donnees.par_famille %}
+          <tr><td>{{ f.famille }}</td><td>{{ f.sous_famille }}</td><td class="n">{{ f.n }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+    </div>
+
+    <div class="widget" data-slug="atx">
+      <div class="widget-entete">
+        <h3>Parc par Agence travaux (ATX) / UP</h3>
+        <div class="widget-actions">
+          <button type="button" data-export="png">📷 PNG</button>
+          <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='atx', fam=familles_choisies) }}">📊 CSV</a>
+        </div>
+      </div>
+      {% if donnees.par_atx %}
+      <table>
+        <thead><tr><th>Agence travaux (ATX)</th><th>Unité de Production (UP)</th><th class="n">Nombre</th></tr></thead>
+        <tbody>
+          {% for a in donnees.par_atx %}
+          <tr><td>{{ a.atx }}</td><td>{{ a.unite }}</td><td class="n">{{ a.n }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+    </div>
+
+    <div class="widget" data-slug="marques">
+      <div class="widget-entete">
+        <h3>Top marques / modèles</h3>
+        <div class="widget-actions">
+          <button type="button" data-export="png">📷 PNG</button>
+          <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='marques', fam=familles_choisies) }}">📊 CSV</a>
+        </div>
+      </div>
+      <p class="sous-titre">10 combinaisons les plus présentes au parc</p>
+      {% if donnees.top_marques %}
+      <table>
+        <thead><tr><th>Marque</th><th>Modèle</th><th class="n">Nombre</th></tr></thead>
+        <tbody>
+          {% for m in donnees.top_marques %}
+          <tr><td>{{ m.marque }}</td><td>{{ m.modele }}</td><td class="n">{{ m.n }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+    </div>
+
+    <div class="widget" data-slug="anciennete">
+      <div class="widget-entete">
+        <h3>Ancienneté du parc</h3>
+        <div class="widget-actions">
+          <button type="button" data-export="png">📷 PNG</button>
+          <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='anciennete', fam=familles_choisies) }}">📊 CSV</a>
+        </div>
+      </div>
+      <p class="sous-titre">Depuis la date d'acquisition : &lt;5 ans / 5-10 / 10-15 / 15 ans et plus / date inconnue</p>
+      <svg id="svg-anciennete" width="640" height="260"></svg>
+    </div>
+
+    <div class="widget" data-slug="compteurs">
+      <div class="widget-entete">
+        <h3>Équipements sans relevé récent</h3>
+        <div class="widget-actions">
+          <button type="button" data-export="png">📷 PNG</button>
+          <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='compteurs', fam=familles_choisies) }}">📊 CSV</a>
+        </div>
+      </div>
+      <p class="sous-titre">D'après la date du dernier relevé de compteur horaire</p>
+      <table>
+        <tbody>
+          <tr><td>Pas de relevé depuis plus de 3 mois</td><td class="n">{{ donnees.compteurs['3mois'] }}</td></tr>
+          <tr><td>Pas de relevé depuis plus de 6 mois</td><td class="n">{{ donnees.compteurs['6mois'] }}</td></tr>
+          <tr><td>Pas de relevé depuis plus de 12 mois</td><td class="n">{{ donnees.compteurs['12mois'] }}</td></tr>
+          <tr><td>Jamais relevé</td><td class="n">{{ donnees.compteurs['jamais'] }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="widget" data-slug="heures">
+      <div class="widget-entete">
+        <h3>Heures annuelles (12 derniers mois)</h3>
+        <div class="widget-actions">
+          <button type="button" data-export="png">📷 PNG</button>
+          <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='heures', fam=familles_choisies) }}">📊 CSV</a>
+        </div>
+      </div>
+      <p class="sous-titre">Écart du compteur horaire sur 12 mois : équipements les plus actifs / au repos</p>
+      <h4>Les plus actifs</h4>
+      {% if donnees.actifs %}
+      <table>
+        <thead><tr><th>Équipement</th><th>Immat.</th><th class="n">Heures</th></tr></thead>
+        <tbody>
+          {% for a in donnees.actifs %}
+          <tr><td>{{ a.equipement }}</td><td>{{ a.immat or '—' }}</td><td class="n">{{ a.heures|heures }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="vide">Aucun mouvement de compteur sur 12 mois.</p>{% endif %}
+      <h4>Les plus dormants</h4>
+      {% if donnees.dormants %}
+      <table>
+        <thead><tr><th>Équipement</th><th>Immat.</th><th class="n">Heures</th></tr></thead>
+        <tbody>
+          {% for m in donnees.dormants %}
+          <tr><td>{{ m.equipement }}</td><td>{{ m.immat or '—' }}</td><td class="n">{{ m.heures|heures }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="vide">Aucun équipement identifié.</p>{% endif %}
+    </div>
+
+  </div>
+</div>
+
+<script>
+var DONNEES_TB = {{ {'statuts': donnees['par_statut'],
+                      'anciennete': donnees['anciennete']}|tojson }};
+</script>
+<script src="{{ url_for('static', filename='tableau_bord.js') }}" defer></script>
+{% endblock %}
