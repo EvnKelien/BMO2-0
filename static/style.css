@@ -251,3 +251,24 @@ details.correction-saisie summary { cursor: pointer; color: var(--orange); font-
 .axe-svg { stroke: #d7dcd8; stroke-width: 1; }
 .widget-actions .bouton-lien-csv { background: #eef4ee; color: var(--vert); border: 1px solid #cfe3d6; border-radius: 6px; padding: 3px 9px; font-size: 12px; font-weight: 600; text-decoration: none; }
 .widget-actions .bouton-lien-csv:hover { background: var(--vert-clair); }
+
+/* ------------------------------------------------------------------ v2.2.3
+   Tableau de bord : page plus dense (cartes a la taille de leur contenu),
+   graphiques plutot que tableaux, tuiles chiffres, details repliables. */
+.grille-tb { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.detail-widget { margin-top: 8px; }
+.detail-widget summary { cursor: pointer; color: var(--gris); font-size: 12.5px; font-weight: 600; user-select: none; }
+.detail-widget summary:hover { color: var(--vert); }
+.detail-widget[open] summary { margin-bottom: 8px; }
+.detail-widget h4 { margin: 12px 0 6px; font-size: 13.5px; }
+.tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tuile { border-radius: 10px; padding: 12px 14px; text-align: center; background: #eef4ee; }
+.tuile .tuile-valeur { font-size: 26px; font-weight: 800; color: var(--vert); line-height: 1.1; }
+.tuile .tuile-libelle { font-size: 12px; color: var(--texte); margin-top: 2px; }
+.tuile.orange { background: #fdf3e3; }
+.tuile.orange .tuile-valeur { color: var(--orange); }
+.tuile.rouge { background: #fbe9e7; }
+.tuile.rouge .tuile-valeur { color: var(--rouge); }
+.tuile.unique { display: flex; align-items: center; gap: 10px; text-align: left; margin-top: 10px; padding: 10px 14px; }
+.tuile.unique .tuile-valeur { font-size: 20px; }
+.tuile.unique .tuile-libelle { margin: 0; }

@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.2.2"
+APP_VERSION = "2.2.3"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -1361,6 +1361,21 @@ def _donnees_tableau_bord(db, familles_choisies):
            WHERE 1=1""" + cond_fam + cond_atx +
         " GROUP BY 1, 2 ORDER BY 1, 2", params).fetchall()]
 
+    # v2.2.3 : le graphique de l'écran ne montre que le niveau ATX ; le
+    # détail par UP reste disponible dans l'export CSV et le dépliable.
+    sommes_atx = {}
+    ordre_atx = []
+    for a in db.execute(
+            """SELECT COALESCE(ATX.ATX_LIBELLE, '—') AS atx, COUNT(*) AS n
+               FROM BMO LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID
+               LEFT JOIN ATX ON ATX.ATX_ID = UNITE.ATX_ID
+               WHERE 1=1""" + cond_fam + cond_atx +
+            " GROUP BY 1 ORDER BY 1", params).fetchall():
+        if a["atx"] not in sommes_atx:
+            ordre_atx.append(a["atx"])
+        sommes_atx[a["atx"]] = sommes_atx.get(a["atx"], 0) + a["n"]
+    par_atx_seul = [{"libelle": k, "n": sommes_atx[k]} for k in ordre_atx]
+
     top_marques = [dict(r) for r in db.execute(
         """SELECT COALESCE(BMO.BMO_MAR, '—') AS marque,
                   COALESCE(BMO.BMO_MOD, '—') AS modele, COUNT(*) AS n
@@ -1435,7 +1450,8 @@ def _donnees_tableau_bord(db, familles_choisies):
                        or h not in actifs], key=lambda h: h["heures"] or 0)[:10]
 
     return {"par_statut": par_statut, "par_famille": par_famille,
-            "par_atx": par_atx, "top_marques": top_marques,
+            "par_atx": par_atx, "par_atx_seul": par_atx_seul,
+            "top_marques": top_marques,
             "anciennete": tranches, "compteurs": seuils,
             "actifs": actifs, "dormants": dormants}
 
@@ -1447,7 +1463,22 @@ def tableau_bord():
         abort(403)
     familles_choisies = request.args.getlist("fam")
     donnees = _donnees_tableau_bord(get_db(), familles_choisies)
+    # v2.2.3 : libellés prêts pour les graphiques (marque + modèle,
+    # équipement + immatriculation) — calculés côté serveur.
+    graphiques = {
+        "statuts": donnees["par_statut"],
+        "anciennete": donnees["anciennete"],
+        "familles": donnees["par_famille"],
+        "atx": donnees["par_atx_seul"],
+        "marques": [{"libelle": (m["marque"] + " " + m["modele"]).strip(),
+                     "n": m["n"]} for m in donnees["top_marques"]],
+        "actifs": [{"libelle": (a["equipement"]
+                                + ((" (" + a["immat"] + ")")
+                                   if a["immat"] else "")).strip(),
+                    "n": a["heures"]} for a in donnees["actifs"]],
+    }
     return render_template("tableau_bord.html", donnees=donnees,
+                           graphiques=graphiques,
                            familles_choisies=familles_choisies)
 
 

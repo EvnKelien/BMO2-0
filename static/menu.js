@@ -69,6 +69,24 @@
     }
   }
 
+  /* v2.2.3 : liste des UP dynamique selon l'ATX choisie (même principe que
+     familles -> sous-familles). Les options UP portent leur agence en
+     data-atx ; quand on choisit une agence, les autres UP sont masquées et,
+     si l'UP sélectionnée n'en fait pas partie, on revient à « Toutes ».
+     Aucun rechargement de page. */
+  function filtrer_unites(selAtx, selUni) {
+    var agence = selAtx ? selAtx.value : "";
+    var options = selUni ? selUni.querySelectorAll('option[data-atx]') : [];
+    for (var i = 0; i < options.length; i++) {
+      var visible = !agence || options[i].getAttribute("data-atx") === agence;
+      options[i].hidden = !visible;
+    }
+    if (selUni && selUni.selectedOptions && selUni.selectedOptions[0]
+        && selUni.selectedOptions[0].hidden) {
+      selUni.value = "";
+    }
+  }
+
   function brancher_menu_coches(zone) {
     var bouton = zone.querySelector(".menu-coches-bouton");
     if (bouton) brancher_bouton(zone, bouton);
@@ -103,6 +121,14 @@
     var zones = document.querySelectorAll(".menu-coches");
     for (var i = 0; i < zones.length; i++) {
       brancher_menu_coches(zones[i]);
+    }
+    var selAtx = document.getElementById("atx");
+    var selUni = document.getElementById("uni");
+    if (selAtx && selUni) {
+      filtrer_unites(selAtx, selUni);   /* état initial cohérent */
+      selAtx.addEventListener("change", function () {
+        filtrer_unites(selAtx, selUni);
+      });
     }
     /* v2.0.4 (R10) : un clic À L'INTÉRIEUR d'un menu déroulant (Export,
        Familles, Sous-familles) ne referme plus le panneau : le clic d'une

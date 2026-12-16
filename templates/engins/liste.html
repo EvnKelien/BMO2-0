@@ -52,15 +52,8 @@
       </div>
     </div>
   </div>
-  <div class="champ">
-    <label for="uni">Unité de Production (UP)</label>
-    <select id="uni" name="uni">
-      <option value="">Toutes</option>
-      {% for u in unites() %}
-      <option value="{{ u['UNI_ID'] }}" {% if filtres.uni == u['UNI_ID']|string %}selected{% endif %}>{{ u['UNI_LIBELLE'] }}</option>
-      {% endfor %}
-    </select>
-  </div>
+  <!-- v2.2.3 : ATX avant l'UP, et liste des UP filtrée selon l'agence
+       choisie (chaque option UP porte l'ATX de rattachement en data-atx). -->
   {% if courant and courant.tout %}
   <div class="champ">
     <label for="atx">Agence travaux (ATX)</label>
@@ -72,6 +65,16 @@
     </select>
   </div>
   {% endif %}
+  <div class="champ">
+    <label for="uni">Unité de Production (UP)</label>
+    <select id="uni" name="uni">
+      <option value="">Toutes</option>
+      {% for u in unites() %}
+      <option value="{{ u['UNI_ID'] }}" data-atx="{{ u['ATX_ID'] or '' }}"
+              {% if filtres.uni == u['UNI_ID']|string %}selected{% endif %}>{{ u['UNI_LIBELLE'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <div class="champ">
     <label for="sta">Statut</label>
     <select id="sta" name="sta">

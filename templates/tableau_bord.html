@@ -14,7 +14,6 @@
         <button type="button" class="menu-coches-bouton" aria-haspopup="true"
                 aria-expanded="false">Toutes</button>
         <div class="menu-coches-liste">
-          {% set familles_choisies = familles_choisies %}
           {% for f in familles() %}
           <label class="coche">
             <input type="checkbox" name="fam" value="{{ f['FAM_ID'] }}"
@@ -30,6 +29,8 @@
     <a class="bouton secondaire" href="{{ url_for('tableau_bord') }}">Toutes les familles</a>
   </form>
 
+  <!-- v2.2.3 : page plus dense, graphiques plutôt que tableaux ; le détail
+       reste accessible dans les bandeaux dépliables et les exports. -->
   <div class="grille-tb">
 
     <div class="widget" data-slug="statuts">
@@ -40,48 +41,69 @@
           <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='statuts', fam=familles_choisies) }}">📊 CSV</a>
         </div>
       </div>
-      <p class="sous-titre">Répartition des équipements par statut (aucun relevé d'intervention ici)</p>
       <svg id="svg-statuts" width="640" height="60"></svg>
+      <details class="detail-widget">
+        <summary>▸ Voir le détail</summary>
+        {% if donnees.par_statut %}
+        <table>
+          <thead><tr><th>Statut</th><th class="n">Nombre</th></tr></thead>
+          <tbody>
+            {% for s in donnees.par_statut %}
+            <tr><td>{{ s.libelle }}</td><td class="n">{{ s.n }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+      </details>
     </div>
 
-    <div class="widget grande" data-slug="familles">
+    <div class="widget" data-slug="familles">
       <div class="widget-entete">
-        <h3>Parc par famille / sous-famille</h3>
+        <h3>Parc par famille</h3>
         <div class="widget-actions">
           <button type="button" data-export="png">📷 PNG</button>
           <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='familles', fam=familles_choisies) }}">📊 CSV</a>
         </div>
       </div>
-      {% if donnees.par_famille %}
-      <table>
-        <thead><tr><th>Famille</th><th>Sous-famille</th><th class="n">Nombre</th></tr></thead>
-        <tbody>
-          {% for f in donnees.par_famille %}
-          <tr><td>{{ f.famille }}</td><td>{{ f.sous_famille }}</td><td class="n">{{ f.n }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+      <p class="sous-titre">Une barre par famille, segments = sous-familles</p>
+      <svg id="svg-familles" width="640" height="60"></svg>
+      <details class="detail-widget">
+        <summary>▸ Voir le détail (sous-familles)</summary>
+        {% if donnees.par_famille %}
+        <table>
+          <thead><tr><th>Famille</th><th>Sous-famille</th><th class="n">Nombre</th></tr></thead>
+          <tbody>
+            {% for f in donnees.par_famille %}
+            <tr><td>{{ f.famille }}</td><td>{{ f.sous_famille }}</td><td class="n">{{ f.n }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+      </details>
     </div>
 
     <div class="widget" data-slug="atx">
       <div class="widget-entete">
-        <h3>Parc par Agence travaux (ATX) / UP</h3>
+        <h3>Parc par Agence travaux (ATX)</h3>
         <div class="widget-actions">
           <button type="button" data-export="png">📷 PNG</button>
           <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='atx', fam=familles_choisies) }}">📊 CSV</a>
         </div>
       </div>
-      {% if donnees.par_atx %}
-      <table>
-        <thead><tr><th>Agence travaux (ATX)</th><th>Unité de Production (UP)</th><th class="n">Nombre</th></tr></thead>
-        <tbody>
-          {% for a in donnees.par_atx %}
-          <tr><td>{{ a.atx }}</td><td>{{ a.unite }}</td><td class="n">{{ a.n }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+      <svg id="svg-atx" width="640" height="60"></svg>
+      <details class="detail-widget">
+        <summary>▸ Voir le détail (par UP)</summary>
+        {% if donnees.par_atx %}
+        <table>
+          <thead><tr><th>Agence travaux (ATX)</th><th>Unité de Production (UP)</th><th class="n">Nombre</th></tr></thead>
+          <tbody>
+            {% for a in donnees.par_atx %}
+            <tr><td>{{ a.atx }}</td><td>{{ a.unite }}</td><td class="n">{{ a.n }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+      </details>
     </div>
 
     <div class="widget" data-slug="marques">
@@ -93,16 +115,20 @@
         </div>
       </div>
       <p class="sous-titre">10 combinaisons les plus présentes au parc</p>
-      {% if donnees.top_marques %}
-      <table>
-        <thead><tr><th>Marque</th><th>Modèle</th><th class="n">Nombre</th></tr></thead>
-        <tbody>
-          {% for m in donnees.top_marques %}
-          <tr><td>{{ m.marque }}</td><td>{{ m.modele }}</td><td class="n">{{ m.n }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+      <svg id="svg-marques" width="640" height="60"></svg>
+      <details class="detail-widget">
+        <summary>▸ Voir le détail</summary>
+        {% if donnees.top_marques %}
+        <table>
+          <thead><tr><th>Marque</th><th>Modèle</th><th class="n">Nombre</th></tr></thead>
+          <tbody>
+            {% for m in donnees.top_marques %}
+            <tr><td>{{ m.marque }}</td><td>{{ m.modele }}</td><td class="n">{{ m.n }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="vide">Aucun équipement pour cette sélection.</p>{% endif %}
+      </details>
     </div>
 
     <div class="widget" data-slug="anciennete">
@@ -115,6 +141,18 @@
       </div>
       <p class="sous-titre">Depuis la date d'acquisition : &lt;5 ans / 5-10 / 10-15 / 15 ans et plus / date inconnue</p>
       <svg id="svg-anciennete" width="640" height="260"></svg>
+      <details class="detail-widget">
+        <summary>▸ Voir le détail</summary>
+        <table>
+          <tbody>
+            <tr><td>Moins de 5 ans</td><td class="n">{{ donnees.anciennete['moins5'] }}</td></tr>
+            <tr><td>5 à 10 ans</td><td class="n">{{ donnees.anciennete['5a10'] }}</td></tr>
+            <tr><td>10 à 15 ans</td><td class="n">{{ donnees.anciennete['10a15'] }}</td></tr>
+            <tr><td>15 ans et plus</td><td class="n">{{ donnees.anciennete['plus15'] }}</td></tr>
+            <tr><td>Date d'acquisition inconnue</td><td class="n">{{ donnees.anciennete['inconnu'] }}</td></tr>
+          </tbody>
+        </table>
+      </details>
     </div>
 
     <div class="widget" data-slug="compteurs">
@@ -126,14 +164,12 @@
         </div>
       </div>
       <p class="sous-titre">D'après la date du dernier relevé de compteur horaire</p>
-      <table>
-        <tbody>
-          <tr><td>Pas de relevé depuis plus de 3 mois</td><td class="n">{{ donnees.compteurs['3mois'] }}</td></tr>
-          <tr><td>Pas de relevé depuis plus de 6 mois</td><td class="n">{{ donnees.compteurs['6mois'] }}</td></tr>
-          <tr><td>Pas de relevé depuis plus de 12 mois</td><td class="n">{{ donnees.compteurs['12mois'] }}</td></tr>
-          <tr><td>Jamais relevé</td><td class="n">{{ donnees.compteurs['jamais'] }}</td></tr>
-        </tbody>
-      </table>
+      <div class="tuiles">
+        <div class="tuile orange"><div class="tuile-valeur">{{ donnees.compteurs['3mois'] }}</div><div class="tuile-libelle">plus de 3 mois</div></div>
+        <div class="tuile orange"><div class="tuile-valeur">{{ donnees.compteurs['6mois'] }}</div><div class="tuile-libelle">plus de 6 mois</div></div>
+        <div class="tuile rouge"><div class="tuile-valeur">{{ donnees.compteurs['12mois'] }}</div><div class="tuile-libelle">plus de 12 mois</div></div>
+        <div class="tuile rouge"><div class="tuile-valeur">{{ donnees.compteurs['jamais'] }}</div><div class="tuile-libelle">jamais relevé</div></div>
+      </div>
     </div>
 
     <div class="widget" data-slug="heures">
@@ -144,37 +180,41 @@
           <a class="bouton-lien-csv" href="{{ url_for('tableau_bord_export', slug='heures', fam=familles_choisies) }}">📊 CSV</a>
         </div>
       </div>
-      <p class="sous-titre">Écart du compteur horaire sur 12 mois : équipements les plus actifs / au repos</p>
-      <h4>Les plus actifs</h4>
-      {% if donnees.actifs %}
-      <table>
-        <thead><tr><th>Équipement</th><th>Immat.</th><th class="n">Heures</th></tr></thead>
-        <tbody>
-          {% for a in donnees.actifs %}
-          <tr><td>{{ a.equipement }}</td><td>{{ a.immat or '—' }}</td><td class="n">{{ a.heures|heures }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}<p class="vide">Aucun mouvement de compteur sur 12 mois.</p>{% endif %}
-      <h4>Les plus dormants</h4>
-      {% if donnees.dormants %}
-      <table>
-        <thead><tr><th>Équipement</th><th>Immat.</th><th class="n">Heures</th></tr></thead>
-        <tbody>
-          {% for m in donnees.dormants %}
-          <tr><td>{{ m.equipement }}</td><td>{{ m.immat or '—' }}</td><td class="n">{{ m.heures|heures }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}<p class="vide">Aucun équipement identifié.</p>{% endif %}
+      <p class="sous-titre">Écart du compteur horaire sur 12 mois</p>
+      <svg id="svg-heures" width="640" height="60"></svg>
+      <div class="tuile unique"><div class="tuile-valeur">{{ donnees.dormants|length }}</div><div class="tuile-libelle">équipement(s) au repos (0 h sur 12 mois)</div></div>
+      <details class="detail-widget">
+        <summary>▸ Voir le détail</summary>
+        <h4>Les plus actifs</h4>
+        {% if donnees.actifs %}
+        <table>
+          <thead><tr><th>Équipement</th><th>Immat.</th><th class="n">Heures</th></tr></thead>
+          <tbody>
+            {% for a in donnees.actifs %}
+            <tr><td>{{ a.equipement }}</td><td>{{ a.immat or '—' }}</td><td class="n">{{ a.heures|heures }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="vide">Aucun mouvement de compteur sur 12 mois.</p>{% endif %}
+        <h4>Les plus dormants</h4>
+        {% if donnees.dormants %}
+        <table>
+          <thead><tr><th>Équipement</th><th>Immat.</th><th class="n">Heures</th></tr></thead>
+          <tbody>
+            {% for m in donnees.dormants %}
+            <tr><td>{{ m.equipement }}</td><td>{{ m.immat or '—' }}</td><td class="n">{{ m.heures|heures }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="vide">Aucun équipement identifié.</p>{% endif %}
+      </details>
     </div>
 
   </div>
 </div>
 
 <script>
-var DONNEES_TB = {{ {'statuts': donnees['par_statut'],
-                      'anciennete': donnees['anciennete']}|tojson }};
+var DONNEES_TB = {{ graphiques|tojson }};
 </script>
 <script src="{{ url_for('static', filename='tableau_bord.js') }}" defer></script>
 {% endblock %}

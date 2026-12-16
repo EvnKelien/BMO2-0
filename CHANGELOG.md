@@ -797,3 +797,32 @@ de la ligne corrigée).
 vert (nouvelle section tableau de bord, filtres, barre du haut, boutons
 forcer/demander) ; 33 vérifications jsdom sur la fiche terrain ; 11 sur
 les menus ; 8 sur le tableau de bord.
+
+## Version 2.2.3 — Filtres ATX → UP dynamiques et tableau de bord plus graphique
+
+**Changé**
+- Page Équipements : le filtre **« Agence travaux (ATX) » passe avant** le
+  filtre « Unité de Production (UP) » et la liste des UP devient
+  **dynamique** : en choisissant une agence, seules ses UP restent
+  proposées (sans rechargement de page, comme familles → sous-familles) ;
+  si l'UP sélectionnée n'appartient pas à l'agence choisie, elle est
+  remise à « Toutes ». L'ATX reste un choix unique (liste déroulante).
+- Tableau de bord : **page plus dense et plus graphique**, beaucoup moins
+  de blanc (plus de widgets pleine largeur, cartes à la taille de leur
+  contenu) :
+  - familles / sous-familles : **barres empilées** (une barre par famille,
+    segment coloré par sous-famille, infobulle au survol) ;
+  - parc par **ATX uniquement** (le détail par UP quitte l'écran) ;
+  - top marques / modèles : **barres horizontales** ;
+  - sans relevé récent : **tuiles chiffres** colorées (3 / 6 / 12 mois,
+    jamais relevé) ;
+  - heures annuelles : **barres des plus actifs** + tuile « équipements
+    au repos ».
+- Sous chaque graphique, un bandeau dépliable **« ▸ Voir le détail »**
+  rouvre le tableau complet (replié par défaut). Les exports restent
+  complets : le **CSV « ATX » conserve les colonnes ATX + UP**, et le PNG
+  capture désormais aussi les tuiles chiffres.
+
+**Technique** — APP_VERSION 2.2.3. Tests : 237 vérifications Python au
+vert ; 33 jsdom (fiche terrain), 16 (menus et filtrage UP selon ATX),
+11 (tableau de bord graphique).
