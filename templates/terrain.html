@@ -90,4 +90,27 @@
       saisie, avec la date de rapatriement.</li>
   </ul>
 </details>
+
+{% if mes_demandes %}
+<h2>Mes demandes d'exception</h2>
+<p><small>Vous avez demandé à l'administrateur un import forcé pour des saisies
+en anomalie. Suivez ici l'état de vos demandes.</small></p>
+<table>
+  <thead><tr><th>Type</th><th>Demandée le</th><th>Motif</th><th>État</th>
+      <th>Réponse de l'administrateur</th></tr></thead>
+  <tbody>
+    {% for d in mes_demandes %}
+    <tr>
+      <td>{{ d.TYPE or '?' }}</td>
+      <td>{{ d.DEMANDE_LE|frdate }}</td>
+      <td>{{ d.MOTIF }}</td>
+      <td>{% if d.ETAT == 'en attente' %}<span class="badge orange">en attente</span>
+          {% elif d.ETAT == 'acceptée' %}<span class="badge vert">acceptée</span>
+          {% else %}<span class="badge gris">refusée</span>{% endif %}</td>
+      <td>{% if d.COMMENTAIRE %}« {{ d.COMMENTAIRE }} »{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% endblock %}

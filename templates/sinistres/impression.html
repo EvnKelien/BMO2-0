@@ -56,7 +56,7 @@
     <tr><th>Matériel attelé</th><td>{{ sinistre['SIN_ATTELE'] or '—' }}</td></tr>
     <tr><th>Intervenants</th><td>
       {% if sinistre['INT_ONF'] %}Personnels ONF — {% endif %}{% if sinistre['INT_POMPIERS'] %}Pompiers — {% endif %}{% if sinistre['INT_GENDARMERIE'] %}Gendarmerie — {% endif %}
-      {% if sinistre['SIN_BRIGADE'] %}Brigade : {{ sinistre['SIN_BRIGADE'] }}{% endif %}</td></tr>
+      {% if sinistre['SIN_BRIGADE'] %}Brigade de gendarmerie : {{ sinistre['SIN_BRIGADE'] }}{% endif %}</td></tr>
   </tbody>
 </table>
 
@@ -68,7 +68,7 @@
     <tr><th>Circonstances du départ de feu</th><td>{{ sinistre['SIN_CIRCONSTANCES'] or '—' }}</td></tr>
     <tr><th>Conduite tenue</th><td>{{ sinistre['SIN_CONDUITE'] or '—' }}</td></tr>
     <tr><th>Dégâts apparents</th><td>{{ sinistre['SIN_DEGATS'] or '—' }}</td></tr>
-    <tr><th>Topographie du terrain et aperçu de la végétation</th><td>{{ sinistre['SIN_TOPO'] or '—' }}</td></tr>
+    <tr><th>Topographie du terrain et type de végétation</th><td>{{ sinistre['SIN_TOPO'] or '—' }}</td></tr>
   </tbody>
 </table>
 
@@ -87,11 +87,14 @@
 
 <h2>Encadrement</h2>
 <table>
-  <thead><tr><th>Rôle</th><th>Nom / Prénom</th><th>Tél</th><th>Mel</th></tr></thead>
+  <thead><tr><th>Rôle</th><th>Nom et prénom</th><th>Téléphone</th><th>Mel</th></tr></thead>
   <tbody>
-    <tr><td>CDTx</td><td>{{ sinistre['CDTX_NOM'] or '—' }} {{ sinistre['CDTX_PRENOM'] or '' }}</td><td>{{ sinistre['CDTX_TEL'] or '—' }}</td><td>{{ sinistre['CDTX_MEL'] or '—' }}</td></tr>
-    <tr><td>RUP</td><td>{{ sinistre['RUP_NOM'] or '—' }} {{ sinistre['RUP_PRENOM'] or '' }}</td><td>{{ sinistre['RUP_TEL'] or '—' }}</td><td>{{ sinistre['RUP_MEL'] or '—' }}</td></tr>
-    <tr><td>DATX</td><td>{{ sinistre['DATX_NOM'] or '—' }} {{ sinistre['DATX_PRENOM'] or '' }}</td><td>{{ sinistre['DATX_TEL'] or '—' }}</td><td>{{ sinistre['DATX_MEL'] or '—' }}</td></tr>
+    {% set contact_ctx = sinistre['CDTX_CONTACT'] or ((sinistre['CDTX_NOM'] or '') ~ ' ' ~ (sinistre['CDTX_PRENOM'] or ''))|trim %}
+    {% set contact_rup = sinistre['RUP_CONTACT'] or ((sinistre['RUP_NOM'] or '') ~ ' ' ~ (sinistre['RUP_PRENOM'] or ''))|trim %}
+    {% set contact_datx = sinistre['DATX_CONTACT'] or ((sinistre['DATX_NOM'] or '') ~ ' ' ~ (sinistre['DATX_PRENOM'] or ''))|trim %}
+    <tr><td>Conducteur de travaux (CTX)</td><td>{{ contact_ctx or '—' }}</td><td>{{ sinistre['CDTX_TEL'] or '—' }}</td><td>{{ sinistre['CDTX_MEL'] or '—' }}</td></tr>
+    <tr><td>Responsable UP</td><td>{{ contact_rup or '—' }}</td><td>{{ sinistre['RUP_TEL'] or '—' }}</td><td>{{ sinistre['RUP_MEL'] or '—' }}</td></tr>
+    <tr><td>DATX</td><td>{{ contact_datx or '—' }}</td><td>{{ sinistre['DATX_TEL'] or '—' }}</td><td>{{ sinistre['DATX_MEL'] or '—' }}</td></tr>
   </tbody>
 </table>
 

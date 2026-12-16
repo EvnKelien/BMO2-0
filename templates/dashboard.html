@@ -33,6 +33,12 @@
     <div class="libelle">Sinistre{{ 's' if sinistres_declares > 1 }} déclaré{{ 's' if sinistres_declares > 1 }} — expertise ou clôture à faire</div>
   </a>
   {% endif %}
+  {% if courant and courant.admin and demandes_exception %}
+  <a class="carte lien alerte" href="{{ url_for('demandes_exception') }}">
+    <div class="valeur">{{ demandes_exception }}</div>
+    <div class="libelle">Demande{{ 's' if demandes_exception > 1 }} d'exception d'import forcé à arbitrer</div>
+  </a>
+  {% endif %}
   <a class="carte totale lien" href="{{ url_for('engins') }}">
     <div class="valeur">{{ total }}</div>
     <div class="libelle">Équipements au parc</div>

@@ -48,6 +48,53 @@ d'origine et recommencer.</div>
           {% else %}<span class="badge orange">À vérifier</span>{% endif %}
         </td>
       </tr>
+      {% if l.etat == 'conflit' %}
+      <tr class="ligne-conflit"><td colspan="6">
+        <details class="correction-saisie">
+          <summary>🛠 Corriger cette saisie</summary>
+          <div class="bloc-correction">
+            <label class="coche-libre">
+              <input type="checkbox" name="corriger_{{ loop.index0 }}" value="1">
+              Corriger cette saisie et l'importer</label>
+            {% if l.type == 'compteur' %}
+            <div class="ligne-formulaire">
+              <label>Nouvelle valeur du compteur
+                <input type="text" name="corr_valeur_{{ loop.index0 }}"
+                       value="{{ l.data.valeur }}"></label>
+              <label>Date du relevé
+                <input type="date" name="corr_date_{{ loop.index0 }}"
+                       value="{{ l.data.date }}"></label>
+            </div>
+            {% endif %}
+            <label>Ré-aiguiller vers un autre équipement (ID BMO)
+              <input type="number" name="corr_engin_{{ loop.index0 }}"
+                     value="{{ l.data.engin }}"></label>
+            <small>Cocher « corriger » ré-analyse la ligne avec les valeurs
+            ci-dessus à l'import. Si elle reste
+            en anomalie, elle sera écartée.</small>
+            {% if courant and courant.admin %}
+            <div class="ligne-formulaire action-exception">
+              <label class="coche-libre">
+                <input type="checkbox" name="forcer_{{ loop.index0 }}" value="1">
+                Importer quand même (administrateur)</label>
+              <label>Motif obligatoire
+                <input type="text" name="motif_forcer_{{ loop.index0 }}"
+                       placeholder="ex. : relevé confirmé par le conducteur"></label>
+            </div>
+            {% else %}
+            <div class="ligne-formulaire action-exception">
+              <label class="coche-libre">
+                <input type="checkbox" name="demander_{{ loop.index0 }}" value="1">
+                Demander à l'administrateur un import forcé</label>
+              <label>Motif obligatoire
+                <input type="text" name="motif_demander_{{ loop.index0 }}"
+                       placeholder="ex. : compteur remplacé, nouvelle valeur de référence"></label>
+            </div>
+            {% endif %}
+          </div>
+        </details>
+      </td></tr>
+      {% endif %}
       {% endfor %}
     </tbody>
   </table>

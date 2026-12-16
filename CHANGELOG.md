@@ -664,3 +664,60 @@ fichier apparaissait grisé et impossible à sélectionner.
 
 **Aucun changement** de format, de procédure ou de règles de validation :
 un fichier `.bmo` valide est traité à l'identique.
+
+## Version 2.2.0 — 16/12/2026 — Vérification avant import interactive, formulaire sinistre simplifié et mail d'alerte encadrement
+
+**Contexte** — Suite aux remarques d'utilisation : mettre en forme la
+vérification avant import (corriger / forcer / demander), simplifier le
+formulaire de sinistre (brigade de gendarmerie conditionnelle, encadrement
+CTX/RUP/DATX, autorisation de conduite Oui/Non) et alerter l'encadrement
+par mail pré-rempli.
+
+**Vérification avant import (rapatriement)**
+- Chaque ligne en anomalie propose un bloc « Corriger cette saisie » :
+  ré-aiguillage vers un autre équipement, correction de la valeur et de la
+  date pour un compteur. La ligne corrigée est ré-analysée à l'import et
+  tracée dans la table TERRAIN_IMPORT (nouvelle colonne NOTE).
+- Administrateur : case « Importer quand même » avec motif obligatoire —
+  l'import forcé est refusé pour les doublons et les équipements inconnus.
+- Utilisateur non-admin : case « Demander à l'administrateur un import
+  forcé » avec motif obligatoire. La demande part dans une file
+  d'arbitrage (nouvelle table DEMANDE_EXCEPTION), la ligne n'est pas
+  importée dans la foulée.
+- Les doublons restent ignorés et non modifiables.
+- Nouvelle page admin « ⚖ Demandes » (badge dans le menu + carte sur
+  l'accueil) : acceptation (import tracé « import forcé sur demande de… »,
+  valeur du compteur modifiable à la volée) ou refus avec commentaire.
+  Le demandeur suit ses demandes dans la page Mode déconnecté
+  (« Mes demandes d'exception »).
+
+**Formulaire de sinistre (application + fiche terrain)**
+- « Brigade de gendarmerie » : libellé précisé et champ affiché seulement
+  quand la case Gendarmerie est cochée ; décocher masque et vide le champ.
+  Les anciens sinistres avec brigade renseignée sans case cochée gardent
+  le champ affiché à la modification.
+- « Travaux réalisés (code chantier, nature des travaux...) » et
+  « Topographie du terrain et type de végétation (description exacte des
+  lieux et de l'environnement) » : nouveaux libellés.
+- « Autorisation de conduite ONF » : liste fermée Oui / Non avec choix
+  vide possible ; les anciennes valeurs hors liste restent affichées
+  comme option supplémentaire.
+- Encadrement simplifié en 3 blocs distincts (Conducteur de travaux (CTX),
+  Responsable UP, DATX) : un champ unique « Nom et prénom » avec invite
+  « ex. : Jean DUPONT », + Téléphone + Mail. Migration automatique : les
+  anciens champs Nom / Prénom sont recopiés dans le nouveau champ Contact
+  sans perte (les colonnes d'origine restent en base).
+
+**Mail d'alerte encadrement**
+- Bouton « ✉ Alerter l'encadrement » sur la fiche du sinistre ; le mail
+  pré-rempli s'ouvre automatiquement (Outlook) juste après la création
+  d'une déclaration.
+- Destinataires en « À » : CTX, RUP et DATX renseignés + Thomas CARRETTE
+  (thomas.carrette@onf.fr) systématiquement. Les encadrants sans adresse
+  sont omis et signalés en fin de corps du mail.
+
+**Technique** — APP_VERSION 2.2.0 ; nouvelles colonnes `CDTX_CONTACT` /
+`RUP_CONTACT` / `DATX_CONTACT` (SINISTRE), `NOTE` (TERRAIN_IMPORT) et
+nouvelle table `DEMANDE_EXCEPTION`, créées automatiquement à l'ouverture.
+Tests : 189 vérifications Python + 33 jsdom + aller-retour .bmo (fiche →
+application) au vert.

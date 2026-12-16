@@ -62,13 +62,13 @@ SINISTRE_TEXTE = [
     ("SIN_GPS", "Coordonnées GPS", "text"),
     ("SIN_ATTELE", "Matériel attelé", "text"),
     ("SIN_PROPRIETE", "Propriété du matériel", "select:ONF|Location"),
-    ("SIN_BRIGADE", "Brigade", "text"),
+    ("SIN_BRIGADE", "Brigade de gendarmerie", "text"),
     ("SIN_ENTRETIENS", "Derniers entretiens réalisés sur l'engin (où, quoi, comment...)", "textarea"),
-    ("SIN_TRAVAUX", "Travaux réalisés (fiche de chantier, travaux demandés...)", "textarea"),
+    ("SIN_TRAVAUX", "Travaux réalisés (code chantier, nature des travaux...)", "textarea"),
     ("SIN_CIRCONSTANCES", "Circonstances du départ de feu", "textarea"),
     ("SIN_CONDUITE", "Conduite tenue (actions détaillées réalisées par le/les personnels présents)", "textarea"),
     ("SIN_DEGATS", "Dégâts apparents", "textarea"),
-    ("SIN_TOPO", "Topographie du terrain et aperçu de la végétation", "textarea"),
+    ("SIN_TOPO", "Topographie du terrain et type de végétation (description exacte des lieux et de l'environnement)", "textarea"),
     ("CH_NOM", "Chauffeur — Nom", "text"),
     ("CH_PRENOM", "Chauffeur — Prénom", "text"),
     ("CH_FONCTION", "Chauffeur — Fonction", "text"),
@@ -76,19 +76,16 @@ SINISTRE_TEXTE = [
     ("CH_BLESSURES", "Description succincte des blessures", "textarea"),
     ("CH_PERMIS", "Permis", "text"),
     ("CH_CACES", "CACES", "text"),
-    ("CH_AUTORISATION", "Autorisation de conduite ONF", "text"),
-    ("CDTX_NOM", "Chef de projet ATX — Nom", "text"),
-    ("CDTX_PRENOM", "Chef de projet ATX — Prénom", "text"),
-    ("CDTX_TEL", "Chef de projet ATX — Tél", "text"),
-    ("CDTX_MEL", "Chef de projet ATX — Mel", "text"),
-    ("RUP_NOM", "Responsable UP — Nom", "text"),
-    ("RUP_PRENOM", "Responsable UP — Prénom", "text"),
-    ("RUP_TEL", "Responsable UP — Tél", "text"),
-    ("RUP_MEL", "Responsable UP — Mel", "text"),
-    ("DATX_NOM", "DATX — Nom", "text"),
-    ("DATX_PRENOM", "DATX — Prénom", "text"),
-    ("DATX_TEL", "DATX — Tél", "text"),
-    ("DATX_MEL", "DATX — Mel", "text"),
+    ("CH_AUTORISATION", "Autorisation de conduite ONF", "select:Oui|Non"),
+    ("CDTX_CONTACT", "Conducteur de travaux (CTX) — Nom et prénom (ex. : Jean DUPONT)", "text"),
+    ("CDTX_TEL", "Conducteur de travaux (CTX) — Téléphone", "text"),
+    ("CDTX_MEL", "Conducteur de travaux (CTX) — Mail", "text"),
+    ("RUP_CONTACT", "Responsable UP — Nom et prénom (ex. : Jean DUPONT)", "text"),
+    ("RUP_TEL", "Responsable UP — Téléphone", "text"),
+    ("RUP_MEL", "Responsable UP — Mail", "text"),
+    ("DATX_CONTACT", "DATX — Nom et prénom (ex. : Jean DUPONT)", "text"),
+    ("DATX_TEL", "DATX — Téléphone", "text"),
+    ("DATX_MEL", "DATX — Mail", "text"),
 ]
 SINISTRE_COCHES = [
     ("INT_ONF", "Personnels ONF"),
@@ -107,10 +104,16 @@ def _sinistre_formulaire():
                   '<input type="date" name="SIN_DATE" required></label></div>')
     lignes.append('<div class="ligne">')
     for nom, libelle, type_champ in SINISTRE_TEXTE:
-        if type_champ == "select:ONF|Location":
+        # v2.2.0 : la brigade de gendarmerie est cachée dans la section
+        # intervenants (affichée seulement si Gendarmerie cochée) et les
+        # champs d'encadrement sont regroupés en 3 blocs en fin d'onglet.
+        if nom == "SIN_BRIGADE" or nom.split("_")[0] in ("CDTX", "RUP", "DATX"):
+            continue
+        if type_champ.startswith("select:"):
+            options = "".join(f'<option value="{o}">{o}</option>'
+                              for o in type_champ[7:].split("|"))
             lignes.append(f'<label>{libelle}<select name="{nom}">'
-                          '<option value="ONF">ONF</option>'
-                          '<option value="Location">Location</option></select></label>')
+                          f'<option value=""></option>{options}</select></label>')
         elif type_champ == "time":
             lignes.append(f'<label>{libelle}<input type="time" name="{nom}"></label>')
         elif type_champ == "textarea":
@@ -123,11 +126,31 @@ def _sinistre_formulaire():
     for nom, libelle in SINISTRE_COCHES[:3]:
         lignes.append(f'<label class="coche pleine"><input type="checkbox" '
                       f'name="{nom}" value="1"> {libelle}</label>')
+        # v2.2.0 : la brigade de gendarmerie, juste sous la case Gendarmerie,
+        # cachée tant que la case n'est pas cochée (JS plus bas).
+        if nom == "INT_GENDARMERIE":
+            lignes.append('<label class="pleine" id="champ-brigade" hidden>'
+                          'Brigade de gendarmerie'
+                          '<input type="text" name="SIN_BRIGADE"></label>')
     lignes.append('</div><h3>Personnels concernés</h3><div class="ligne">')
     for nom, libelle in SINISTRE_COCHES[3:]:
         lignes.append(f'<label class="coche pleine"><input type="checkbox" '
                       f'name="{nom}" value="1"> {libelle}</label>')
     lignes.append('</div>')
+    # v2.2.0 : encadrement simplifié — 3 blocs distincts, un champ unique
+    # « Nom et prénom » + téléphone + mail, pour éviter tout chevauchement.
+    for prefixe, role in (("CDTX", "Conducteur de travaux (CTX)"),
+                          ("RUP", "Responsable UP"),
+                          ("DATX", "DATX")):
+        contact = next(c for c in SINISTRE_TEXTE if c[0] == prefixe + "_CONTACT")
+        tel = next(c for c in SINISTRE_TEXTE if c[0] == prefixe + "_TEL")
+        mel = next(c for c in SINISTRE_TEXTE if c[0] == prefixe + "_MEL")
+        lignes.append(f'<h3>{role}</h3><div class="ligne">')
+        lignes.append(f'<label class="pleine">{contact[1]}'
+                      f'<input type="text" name="{contact[0]}"></label>')
+        lignes.append(f'<label>{tel[1]}<input type="text" name="{tel[0]}"></label>')
+        lignes.append(f'<label>{mel[1]}<input type="text" name="{mel[0]}"></label>')
+        lignes.append('</div>')
     return "\n".join(lignes)
 
 
@@ -403,12 +426,18 @@ function oublier(zone) {
   $(zone + "-resultats").hidden = true;
   document.querySelectorAll("#" + zone + "-champs input, #" + zone
     + "-champs select, #" + zone + "-champs textarea")
-    .forEach(function (c) { c.disabled = true; c.value = ""; });
+    .forEach(function (c) { c.disabled = true; c.value = "";
+      if (c.type === "checkbox") c.checked = false; });
   var champ = $(zone + "-engin");
   champ.disabled = false;
   champ.value = "";
   var prop = document.querySelector('[name="SIN_PROPRIETE"]');
   if (zone === "sin" && prop) prop.value = "ONF";
+  /* v2.2.0 : après enregistrement, la brigade de gendarmerie repart masquée. */
+  if (zone === "sin") {
+    var brigade = document.getElementById("champ-brigade");
+    if (brigade) brigade.hidden = true;
+  }
 }
 
 function brancherRecherche(zone) {
@@ -561,6 +590,23 @@ $("int-ajouter").addEventListener("click", function () {
   oublier("int");
   afficher("Intervention enregistrée dans la fiche.");
 });
+
+/* v2.2.0 : la brigade de gendarmerie n'apparait que si la case Gendarmerie
+   est cochée ; décocher la case masque le champ et efface la valeur saisie. */
+(function () {
+  var gend = document.querySelector('[name="INT_GENDARMERIE"]');
+  var brigade = document.getElementById("champ-brigade");
+  if (!gend || !brigade) return;
+  function majBrigade() {
+    brigade.hidden = !gend.checked;
+    if (!gend.checked) {
+      var champ = brigade.querySelector("input");
+      if (champ) champ.value = "";
+    }
+  }
+  gend.addEventListener("change", majBrigade);
+  majBrigade();
+})();
 
 $("sin-ajouter").addEventListener("click", function () {
   if (!verifierAgent()) return;

@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.1.4"
+APP_VERSION = "2.2.0"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -88,6 +88,9 @@ app.secret_key = charger_secret()
 UTILISATEUR = "local"
 
 ADMIN_INITIAUX = {"tc33703", "lb22918"}
+# v2.2.0 : l'administrateur est destinataire systématique du mail d'alerte
+# d'encadrement d'un sinistre incendie.
+MEL_ADMIN = "thomas.carrette@onf.fr"
 
 STATUT_SORTIE = "Sortie"
 VALIDATION_A_VALIDER = 1
@@ -1274,6 +1277,10 @@ def accueil():
            LEFT JOIN UNITE ON UNITE.UNI_ID = BMO.UNI_ID"""
         + condition_atx + " AND SINISTRE.SIN_STATUT = ?",
         ([atx] if atx is not None else []) + [SINISTRE_DECLARE]).fetchone()[0]
+    # Carte « Demandes d'exception » (admin) : demandes d'import forcé du
+    # mode déconnecté en attente d'arbitrage.
+    demandes_exception = db.execute(
+        "SELECT COUNT(*) FROM DEMANDE_EXCEPTION WHERE ETAT = 'en attente'").fetchone()[0]
     carte_marqueurs, carte_non_localises, carte_en_cours = donnees_carte(db, atx)
     carte_familles = [
         {"libelle": f["libelle"], "couleur": f["couleur"], "icone": f["icone"]}
@@ -1283,6 +1290,7 @@ def accueil():
                            releves=releves, cout_annee=cout_annee,
                            a_corriger=a_corriger, a_valider=a_valider,
                            sinistres_declares=sinistres_declares,
+                           demandes_exception=demandes_exception,
                            carte_marqueurs=carte_marqueurs,
                            carte_familles=carte_familles,
                            carte_en_cours=carte_en_cours,
@@ -1734,9 +1742,9 @@ CHAMPS_SINISTRE_TEXTE = (
     "SIN_TRAVAUX", "SIN_CIRCONSTANCES", "SIN_CONDUITE", "SIN_DEGATS",
     "SIN_TOPO", "CH_NOM", "CH_PRENOM", "CH_FONCTION", "CH_TEL",
     "CH_BLESSURES", "CH_PERMIS", "CH_CACES", "CH_AUTORISATION",
-    "CDTX_NOM", "CDTX_PRENOM", "CDTX_TEL", "CDTX_MEL",
-    "RUP_NOM", "RUP_PRENOM", "RUP_TEL", "RUP_MEL",
-    "DATX_NOM", "DATX_PRENOM", "DATX_TEL", "DATX_MEL",
+    "CDTX_CONTACT", "CDTX_TEL", "CDTX_MEL",
+    "RUP_CONTACT", "RUP_TEL", "RUP_MEL",
+    "DATX_CONTACT", "DATX_TEL", "DATX_MEL",
 )
 
 CHAMPS_SINISTRE_COCHES = (
@@ -1770,6 +1778,112 @@ def valeurs_sinistre(form):
     v = {champ: (form.get(champ, "").strip() or None) for champ in CHAMPS_SINISTRE_TEXTE}
     v.update({champ: 1 if form.get(champ) else 0 for champ in CHAMPS_SINISTRE_COCHES})
     return v
+
+
+def mail_sinistre(sin):
+    """v2.2.0 : construit le mail d'alerte d'encadrement d'un sinistre
+    incendie. Renvoie (destinataires, objet, corps, roles_sans_adresse).
+    L'envoi n'est PAS fait par BMO : un lien mailto pré-remplit le client
+    de messagerie du poste (Outlook) et l'agent garde la main avant
+    d'envoyer."""
+    def texte(champ):
+        return str(sin[champ] or "").strip() if champ in sin.keys() else ""
+
+    roles = (("Conducteur de travaux (CTX)", "CDTX_MEL"),
+             ("Responsable UP", "RUP_MEL"),
+             ("DATX", "DATX_MEL"))
+    destinataires, sans_adresse = [], []
+    for role, champ in roles:
+        mel = texte(champ)
+        if mel and mel not in destinataires:
+            destinataires.append(mel)
+        else:
+            sans_adresse.append(role)
+    if MEL_ADMIN not in destinataires:
+        destinataires.append(MEL_ADMIN)
+
+    equipement = " ".join(x for x in (texte("BMO_MAR"), texte("BMO_MOD"))
+                          if x) or f"Équipement {sin['BMO_ID']}"
+    if texte("BMO_IMMAT"):
+        equipement += f" ({texte('BMO_IMMAT')})"
+    # badge « déclaration tardive » : même règle (> 24 h) que le filtre Jinja
+    tardif = ""
+    try:
+        dep = datetime.strptime(str(sin["SIN_DATE"])[:10], "%Y-%m-%d")
+        dec = datetime.strptime(str(sin["DTIN"])[:19], "%Y-%m-%d %H:%M:%S")
+        if dec - dep > timedelta(hours=24):
+            tardif = " — DÉCLARATION TARDIVE (> 24 h)"
+    except ValueError:
+        pass
+    objet = (f"Sinistre incendie SIN-{sin['SIN_ID']:06d} — {equipement} "
+             f"— {str(sin['SIN_DATE'])[:10]}{tardif}")
+
+    lignes = [f"Déclaration de sinistre incendie SIN-{sin['SIN_ID']:06d}.",
+              f"Équipement : {equipement}"]
+    if texte("SIN_HDEP") or texte("SIN_HMAI"):
+        lignes.append(f"Heures : départ {texte('SIN_HDEP') or '?'} / "
+                      f"incendie maîtrisé {texte('SIN_HMAI') or '?'}")
+    lieu = ", ".join(x for x in (texte("SIN_COMMUNE"), texte("SIN_CP")) if x)
+    if lieu:
+        lignes.append(f"Lieu : {lieu}" + (f" — forêt de {texte('SIN_FORET')}"
+                                            if texte("SIN_FORET") else ""))
+    if texte("SIN_GPS"):
+        lignes.append(f"Coordonnées GPS : {texte('SIN_GPS')}")
+    if texte("SIN_PROPRIETE"):
+        lignes.append(f"Propriété du matériel : {texte('SIN_PROPRIETE')}")
+    if texte("SIN_ATTELE"):
+        lignes.append(f"Matériel attelé : {texte('SIN_ATTELE')}")
+    intervenants = [lib for champ, lib in (("INT_ONF", "Personnels ONF"),
+                                           ("INT_POMPIERS", "Pompiers"),
+                                           ("INT_GENDARMERIE", "Gendarmerie"))
+                    if sin[champ]]
+    if intervenants:
+        ligne = "Intervenants : " + ", ".join(intervenants)
+        if texte("SIN_BRIGADE"):
+            ligne += f" (brigade de gendarmerie : {texte('SIN_BRIGADE')})"
+        lignes.append(ligne)
+    for champ, titre in (("SIN_CIRCONSTANCES", "Circonstances"),
+                         ("SIN_CONDUITE", "Conduite tenue"),
+                         ("SIN_DEGATS", "Dégâts apparents")):
+        if texte(champ):
+            lignes.append(f"{titre} : {texte(champ)}")
+    if texte("CH_NOM") or texte("CH_PRENOM"):
+        conducteur = ((texte("CH_NOM") + " " + texte("CH_PRENOM")).strip())
+        if texte("CH_TEL"):
+            conducteur += f" (tél. {texte('CH_TEL')})"
+        lignes.append(f"Conducteur : {conducteur}")
+    encadrement = []
+    for role, prefixe in (("CTX", "CDTX"), ("RUP", "RUP"), ("DATX", "DATX")):
+        contact = texte(prefixe + "_CONTACT")
+        if not contact:
+            contact = ((texte(prefixe + "_NOM") + " "
+                        + texte(prefixe + "_PRENOM")).strip())
+        if contact:
+            details = ", ".join(x for x in (texte(prefixe + "_TEL"),
+                                            texte(prefixe + "_MEL")) if x)
+            encadrement.append(f"{role} : {contact}" + (f" ({details})"
+                                                        if details else ""))
+    if encadrement:
+        lignes.append("Encadrement : " + " / ".join(encadrement))
+    if texte("SIN_COMMENTAIRE"):
+        lignes.append(f"Commentaire : {texte('SIN_COMMENTAIRE')}")
+    lignes.append("")
+    lignes.append("Rappel du protocole : ne déplacez pas le matériel "
+                  "endommagé (sauf demande écrite de l'assureur/loueur, "
+                  "exception faite de la puissance publique), sécurisez la "
+                  "zone (bâche plastique, rubalise) et transmettez le rapport "
+                  "dans les 24 h.")
+    if sans_adresse:
+        lignes.append("Adresses manquantes dans BMO pour : "
+                      + ", ".join(sans_adresse))
+    lignes.append("")
+    lignes.append(f"(Mail préparé par BMO 2.0 depuis la fiche du sinistre "
+                  f"SIN-{sin['SIN_ID']:06d}.)")
+    corps = "\r\n".join(lignes)
+    mailto = ("mailto:" + ",".join(destinataires)
+              + "?subject=" + urllib.parse.quote(objet)
+              + "&body=" + urllib.parse.quote(corps))
+    return destinataires, objet, mailto, sans_adresse
 
 
 def nettoyage_nom_fichier(nom):
@@ -1862,7 +1976,9 @@ def sinistre_nouveau():
         sin_id = curseur.lastrowid
         get_db().commit()
         flash(f"Déclaration de sinistre enregistrée (n° SIN-{sin_id:06d}).", "ok")
-        return redirect(url_for("sinistre_detail", sin_id=sin_id))
+        # v2.2.0 : à la création, le mail d'alerte d'encadrement s'ouvre
+        # pré-rempli dans le client de messagerie du poste (voir detail).
+        return redirect(url_for("sinistre_detail", sin_id=sin_id, alerter=1))
     pre_rempli = {"SIN_CP": engin["BMO_LOC"], "SIN_PROPRIETE": "ONF"}
     return render_template("sinistres/formulaire.html", sinistre=pre_rempli,
                            engin=engin, erreurs=[], type_sinistre=type_sinistre,
@@ -1877,8 +1993,11 @@ def sinistre_detail(sin_id):
     pieces = get_db().execute(
         "SELECT * FROM SINISTRE_PJ WHERE SIN_ID = ? ORDER BY PJ_ID DESC",
         (sin_id,)).fetchall()
+    _, _, mailto, _ = mail_sinistre(sin)
     return render_template("sinistres/detail.html", sinistre=sin, pieces=pieces,
-                           modifiable=sinistre_modifiable(sin))
+                           modifiable=sinistre_modifiable(sin),
+                           mailto=mailto,
+                           alerter=request.args.get("alerter") == "1")
 
 
 @app.route("/sinistres/<int:sin_id>/modifier", methods=["GET", "POST"])
@@ -2189,7 +2308,13 @@ def utilisateurs():
 
 @app.route("/terrain")
 def terrain():
-    return render_template("terrain.html")
+    db = get_db()
+    mes_demandes = db.execute(
+        """SELECT ID, TYPE, DEMANDE_LE, MOTIF, ETAT, DECIDE_LE, COMMENTAIRE
+           FROM DEMANDE_EXCEPTION WHERE DEMANDE_PAR = ?
+           ORDER BY DEMANDE_LE DESC LIMIT 10""",
+        (ldap_courant(),)).fetchall()
+    return render_template("terrain.html", mes_demandes=mes_demandes)
 
 
 def engins_pour_terrain(db, atx, familles=None):
@@ -2541,6 +2666,92 @@ def terrain_rapatrier():
         fichier_nom=fichier.filename)
 
 
+def _contact_encadrement(data, prefixe):
+    """v2.2.0 : le champ unique « contact » par rôle d'encadrement. Les
+    fiches terrain générées avant la 2.2.0 portent encore Nom + Prénom
+    séparés : on les concatène pour ne rien perdre au rapatriement."""
+    val = str(data.get(prefixe + "_CONTACT") or "").strip()
+    if not val:
+        nom = str(data.get(prefixe + "_NOM") or "").strip()
+        prenom = str(data.get(prefixe + "_PRENOM") or "").strip()
+        val = (nom + " " + prenom).strip()
+    return val or None
+
+
+def importer_ligne(db, ligne, note=None):
+    """Insère une ligne déjà validée (analyse OK ou import forcé) dans la
+    base. `note` est enregistrée dans TERRAIN_IMPORT pour tracer les lignes
+    corrigées ou importées en exception. Renvoie (type, id_sinistre|None)."""
+    data = ligne["data"]
+    agent = ligne["agent"]
+    sin_id = None
+    if ligne["type"] == "compteur":
+        db.execute(
+            """INSERT INTO HCO (BMO_ID, HCO_DATE_HC, HCO_VALEUR_HC,
+               HCO_COMMENTAIRE, DTIN, LDAP_IN)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (int(data["engin"]), str(data.get("date"))[:10],
+             data["valeur"], str(data.get("commentaire") or "") or None,
+             now(), agent))
+    elif ligne["type"] == "intervention":
+        cout, _ = nombre_sur(str(data.get("cout") or ""), "INT_COUT")
+        heures, _ = nombre_sur(str(data.get("heures") or ""), "INT_HEURES")
+        db.execute(
+            """INSERT INTO INTERVENTION (BMO_ID, TYP_ID, INT_DATE,
+               INT_LIBELLE, INT_DESCRIPTION, INT_COUT, INT_INTERVENANT,
+               INT_HEURES, DTIN, LDAP_IN)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (int(data["engin"]), data.get("type_id") or None,
+             str(data["date"])[:10], data["libelle"],
+             str(data.get("description") or "") or None, cout,
+             str(data.get("intervenant") or "") or None, heures,
+             now(), agent))
+    elif ligne["type"] == "sinistre":
+        v = {champ: (str(data.get(champ, "")).strip() or None)
+             for champ in CHAMPS_SINISTRE_TEXTE}
+        v.update({champ: 1 if data.get(champ) else 0
+                  for champ in CHAMPS_SINISTRE_COCHES})
+        # fiches d'avant la 2.2.0 : Nom + Prénom séparés pour l'encadrement
+        for prefixe in ("CDTX", "RUP", "DATX"):
+            v[prefixe + "_CONTACT"] = _contact_encadrement(data, prefixe)
+        v["BMO_ID"] = int(data["engin"])
+        v["SIN_DATE"] = str(data["SIN_DATE"])[:10]
+        v["SIN_TYPE"] = 1
+        v["SIN_STATUT"] = SINISTRE_DECLARE
+        v["DTIN"] = now()
+        v["LDAP_IN"] = agent
+        cols = ", ".join(v)
+        curseur = db.execute(
+            f"INSERT INTO SINISTRE ({cols}) VALUES ({', '.join('?' * len(v))})",
+            list(v.values()))
+        sin_id = curseur.lastrowid
+    db.execute(
+        "INSERT OR IGNORE INTO TERRAIN_IMPORT (UUID, TYPE, RAPATRIE_LE, "
+        "RAPATRIE_PAR, NOTE) VALUES (?, ?, ?, ?, ?)",
+        (ligne["uuid"], ligne["type"], now(), ldap_courant(), note))
+    return ligne["type"], sin_id
+
+
+def appliquer_correction(form, idx, saisie):
+    """Applique sur une copie de la saisie les corrections saisies sur
+    l'écran de vérification (valeur / date de relevé, ré-aiguillage
+    d'équipement). Renvoie la saisie corrigée."""
+    corrigee = {"uuid": saisie.get("uuid"), "type": saisie.get("type"),
+                "agent": saisie.get("agent"),
+                "data": dict(saisie.get("data") or {})}
+    engin = form.get(f"corr_engin_{idx}", "").strip()
+    if engin:
+        corrigee["data"]["engin"] = engin
+    if corrigee["type"] == "compteur":
+        valeur = form.get(f"corr_valeur_{idx}", "").strip()
+        date = form.get(f"corr_date_{idx}", "").strip()
+        if valeur:
+            corrigee["data"]["valeur"] = valeur
+        if date:
+            corrigee["data"]["date"] = date
+    return corrigee
+
+
 @app.route("/terrain/rapatrier/confirmer", methods=["POST"])
 def terrain_rapatrier_confirmer():
     b64 = request.form.get("fichier_b64", "")
@@ -2558,64 +2769,70 @@ def terrain_rapatrier_confirmer():
     if erreur or not saisies:
         flash(erreur or "Aucune saisie dans ce fichier.", "erreur")
         return redirect(url_for("terrain"))
-    choix = set(request.form.getlist("choisir"))
     db = get_db()
     deja = {ligne["UUID"] for ligne in db.execute(
         "SELECT UUID FROM TERRAIN_IMPORT")}
+    admin = utilisateur_courant()["admin"] if utilisateur_courant() else False
     importes = {"compteur": 0, "intervention": 0, "sinistre": 0}
     sinistres_importes = []
+    ecartees = []
+    demandes = 0
     for idx, saisie in enumerate(saisies):
-        if str(idx) not in choix:
+        idx = str(idx)
+        # v2.2.0 : demande d'import forcé vers l'admin (utilisateurs non-admin)
+        if request.form.get(f"demander_{idx}"):
+            motif = request.form.get(f"motif_demander_{idx}", "").strip()
+            if not motif:
+                ecartees.append(f"demande non transmise (motif obligatoire)")
+                continue
+            db.execute(
+                """INSERT INTO DEMANDE_EXCEPTION (UUID, TYPE, CONTENU,
+                   FICHIER_NOM, DEMANDE_PAR, DEMANDE_LE, MOTIF)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (str(saisie.get("uuid") or ""), str(saisie.get("type") or ""),
+                 json.dumps(saisie, ensure_ascii=False),
+                 request.form.get("fichier_nom") or "",
+                 ldap_courant(), now(), motif))
+            demandes += 1
             continue
         ligne = analyser_saisie(db, filtre_atx(), saisie, deja)
-        if ligne["etat"] != "ok":
+        note = None
+        if request.form.get(f"forcer_{idx}"):
+            # import forcé : réservé aux admins, motif obligatoire,
+            # l'équipement doit exister et être visible (sinon rien
+            # n'est importable du tout).
+            motif = request.form.get(f"motif_forcer_{idx}", "").strip()
+            if not admin:
+                ecartees.append("import forcé réservé à l'administrateur")
+                continue
+            if not motif:
+                ecartees.append(f"{ligne.get('engin') or 'ligne'} : import "
+                                f"forcé refusé (motif obligatoire)")
+                continue
+            if ligne["etat"] == "doublon" or ligne.get("engin") is None:
+                ecartees.append(f"{ligne.get('engin') or 'ligne'} : import "
+                                f"forcé impossible ({ligne['message']})")
+                continue
+            note = f"import forcé par {ldap_courant()} — {motif}"
+        elif request.form.get(f"corriger_{idx}"):
+            saisie = appliquer_correction(request.form, idx, saisie)
+            ligne = analyser_saisie(db, filtre_atx(), saisie, deja)
+            if ligne["etat"] != "ok":
+                ecartees.append(f"{ligne.get('engin') or 'ligne'} : toujours "
+                                f"en anomalie ({ligne['message']})")
+                continue
+            note = f"corrigée au rapatriement par {ldap_courant()}"
+        elif str(idx) not in request.form.getlist("choisir"):
             continue
-        data = ligne["data"]
-        agent = ligne["agent"]
-        if ligne["type"] == "compteur":
-            db.execute(
-                """INSERT INTO HCO (BMO_ID, HCO_DATE_HC, HCO_VALEUR_HC,
-                   HCO_COMMENTAIRE, DTIN, LDAP_IN)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (int(data["engin"]), str(data.get("date"))[:10],
-                 data["valeur"], str(data.get("commentaire") or "") or None,
-                 now(), agent))
-        elif ligne["type"] == "intervention":
-            cout, _ = nombre_sur(str(data.get("cout") or ""), "INT_COUT")
-            heures, _ = nombre_sur(str(data.get("heures") or ""),
-                                   "INT_HEURES")
-            db.execute(
-                """INSERT INTO INTERVENTION (BMO_ID, TYP_ID, INT_DATE,
-                   INT_LIBELLE, INT_DESCRIPTION, INT_COUT, INT_INTERVENANT,
-                   INT_HEURES, DTIN, LDAP_IN)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (int(data["engin"]), data.get("type_id") or None,
-                 str(data["date"])[:10], data["libelle"],
-                 str(data.get("description") or "") or None, cout,
-                 str(data.get("intervenant") or "") or None, heures,
-                 now(), agent))
-        elif ligne["type"] == "sinistre":
-            v = {champ: (str(data.get(champ, "")).strip() or None)
-                 for champ in CHAMPS_SINISTRE_TEXTE}
-            v.update({champ: 1 if data.get(champ) else 0
-                      for champ in CHAMPS_SINISTRE_COCHES})
-            v["BMO_ID"] = int(data["engin"])
-            v["SIN_DATE"] = str(data["SIN_DATE"])[:10]
-            v["SIN_TYPE"] = 1
-            v["SIN_STATUT"] = SINISTRE_DECLARE
-            v["DTIN"] = now()
-            v["LDAP_IN"] = agent
-            cols = ", ".join(v)
-            curseur = db.execute(
-                f"INSERT INTO SINISTRE ({cols}) VALUES ({', '.join('?' * len(v))})",
-                list(v.values()))
-            sinistres_importes.append(curseur.lastrowid)
-        db.execute(
-            "INSERT OR IGNORE INTO TERRAIN_IMPORT (UUID, TYPE, RAPATRIE_LE, "
-            "RAPATRIE_PAR) VALUES (?, ?, ?, ?)",
-            (ligne["uuid"], ligne["type"], now(), ldap_courant()))
+        # un import forcé (note tracée) s'applique même si la ligne reste
+        # en anomalie : c'est sa raison d'être.
+        if ligne["etat"] != "ok" and note is None:
+            continue
+        type_importe, sin_id = importer_ligne(db, ligne, note)
+        if sin_id is not None:
+            sinistres_importes.append(sin_id)
         deja.add(ligne["uuid"])
-        importes[ligne["type"]] = importes.get(ligne["type"], 0) + 1
+        importes[type_importe] = importes.get(type_importe, 0) + 1
     db.commit()
     message = (f"Rapatriement terminé : {importes['compteur']} relevé(s) de "
                f"compteur, {importes['intervention']} intervention(s), "
@@ -2623,8 +2840,108 @@ def terrain_rapatrier_confirmer():
     if sinistres_importes:
         numeros = ", ".join(f"SIN-{n:06d}" for n in sinistres_importes)
         message += f" Sinistre(s) créé(s) : {numeros}."
+    if demandes:
+        message += (f" {demandes} demande(s) d'import forcé transmise(s) à "
+                    f"l'administrateur.")
     flash(message, "ok")
+    for ecartee in ecartees:
+        flash(ecartee, "erreur")
     return redirect(url_for("terrain"))
+
+
+@app.route("/demandes-exception")
+def demandes_exception():
+    u = utilisateur_courant()
+    if u is None or not u["admin"]:
+        abort(403)
+    db = get_db()
+    lignes = []
+    for d in db.execute(
+            """SELECT * FROM DEMANDE_EXCEPTION
+               ORDER BY CASE ETAT WHEN 'en attente' THEN 0 ELSE 1 END,
+                        DEMANDE_LE DESC""").fetchall():
+        ligne = dict(d)
+        try:
+            saisie = json.loads(d["CONTENU"] or "{}")
+        except ValueError:
+            saisie = {}
+        analyse = analyser_saisie(db, filtre_atx(), saisie, {})
+        ligne.update({"analyse": analyse, "saisie": saisie})
+        lignes.append(ligne)
+    return render_template("terrain_demandes.html", lignes=lignes)
+
+
+@app.route("/demandes-exception/<int:demande_id>/decider", methods=["POST"])
+def demandes_exception_decider(demande_id):
+    u = utilisateur_courant()
+    if u is None or not u["admin"]:
+        abort(403)
+    if not jeton_valide():
+        return refuser_double_envoi(url_for("demandes_exception"))
+    db = get_db()
+    demande = db.execute(
+        "SELECT * FROM DEMANDE_EXCEPTION WHERE ID = ?",
+        (demande_id,)).fetchone()
+    if demande is None or demande["ETAT"] != "en attente":
+        flash("Cette demande n'existe plus ou a déjà été traitée.", "erreur")
+        return redirect(url_for("demandes_exception"))
+    decision = request.form.get("decision", "")
+    commentaire = request.form.get("commentaire", "").strip()
+    deja = {ligne["UUID"] for ligne in db.execute(
+        "SELECT UUID FROM TERRAIN_IMPORT")}
+    if decision == "accepter":
+        try:
+            saisie = json.loads(demande["CONTENU"] or "{}")
+        except ValueError:
+            saisie = {}
+        ligne = analyser_saisie(db, filtre_atx(), saisie, deja)
+        if ligne.get("engin") is None:
+            flash("Import impossible : l'équipement de cette saisie est "
+                  "inconnu ou hors périmètre. La demande reste en attente.",
+                  "erreur")
+            return redirect(url_for("demandes_exception"))
+        # acceptation = import forcé tracé, même si l'analyse reste en anomalie
+        if ligne["etat"] == "doublon":
+            deja.add(ligne["uuid"])
+            db.execute(
+                """UPDATE DEMANDE_EXCEPTION SET ETAT = 'acceptée',
+                   DECIDE_PAR = ?, DECIDE_LE = ?, COMMENTAIRE = ?
+                   WHERE ID = ?""",
+                (ldap_courant(), now(),
+                 commentaire or "déjà rapatriée entre-temps", demande_id))
+            db.commit()
+            flash("Demande acceptée : cette saisie avait déjà été "
+                  "rapatriée entre-temps.", "ok")
+            return redirect(url_for("demandes_exception"))
+        valeur_corr = request.form.get("valeur_corrigee", "").strip()
+        if valeur_corr and ligne["type"] == "compteur":
+            saisie["data"]["valeur"] = valeur_corr
+            ligne = analyser_saisie(db, filtre_atx(), saisie, deja)
+        type_importe, sin_id = importer_ligne(
+            db, ligne,
+            note=(f"import forcé sur demande de {demande['DEMANDE_PAR']} "
+                  f"— motif : {demande['MOTIF']}"))
+        message = ("Import réalisé : " + str(ligne.get("libelle") or type_importe)
+                   + ".")
+        if sin_id is not None:
+            message += f" Sinistre créé : SIN-{sin_id:06d}."
+        db.execute(
+            """UPDATE DEMANDE_EXCEPTION SET ETAT = 'acceptée',
+               DECIDE_PAR = ?, DECIDE_LE = ?, COMMENTAIRE = ? WHERE ID = ?""",
+            (ldap_courant(), now(), commentaire or None, demande_id))
+        db.commit()
+        flash(message + f" Décision tracée au nom de {ldap_courant()}.", "ok")
+    elif decision == "refuser":
+        db.execute(
+            """UPDATE DEMANDE_EXCEPTION SET ETAT = 'refusée',
+               DECIDE_PAR = ?, DECIDE_LE = ?, COMMENTAIRE = ? WHERE ID = ?""",
+            (ldap_courant(), now(), commentaire or None, demande_id))
+        db.commit()
+        flash("Demande refusée : le demandeur verra votre commentaire.",
+              "ok")
+    else:
+        flash("Décision inconnue.", "erreur")
+    return redirect(url_for("demandes_exception"))
 
 
 # ------------------------------------------------------------------------ import

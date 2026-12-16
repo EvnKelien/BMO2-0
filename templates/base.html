@@ -22,6 +22,9 @@
     <a href="{{ url_for('referentiels') }}" {% if request.endpoint and request.endpoint.startswith('referentiel') %}class="actif"{% endif %}>Référentiels</a>
     <a href="{{ url_for('utilisateurs') }}" {% if request.endpoint == 'utilisateurs' %}class="actif"{% endif %}>Utilisateurs</a>
     <a href="{{ url_for('importer') }}" {% if request.endpoint == 'importer' %}class="actif"{% endif %}>Import Excel</a>
+    {% if demandes_exception %}
+    <a href="{{ url_for('demandes_exception') }}" {% if request.endpoint == 'demandes_exception' %}class="actif"{% endif %}>⚖ Demandes ({{ demandes_exception }})</a>
+    {% endif %}
     {% endif %}
     <div class="menu-export">
       <button type="button" class="bouton-export" id="bouton-export"

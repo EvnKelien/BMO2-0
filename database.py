@@ -278,7 +278,23 @@ CREATE TABLE IF NOT EXISTS TERRAIN_IMPORT (
     UUID TEXT PRIMARY KEY,
     TYPE TEXT,
     RAPATRIE_LE TEXT,
-    RAPATRIE_PAR TEXT
+    RAPATRIE_PAR TEXT,
+    NOTE TEXT
+);
+
+CREATE TABLE IF NOT EXISTS DEMANDE_EXCEPTION (
+    ID INTEGER PRIMARY KEY AUTOINCREMENT,
+    UUID TEXT,
+    TYPE TEXT,
+    CONTENU TEXT,
+    FICHIER_NOM TEXT,
+    DEMANDE_PAR TEXT,
+    DEMANDE_LE TEXT,
+    MOTIF TEXT,
+    ETAT TEXT DEFAULT 'en attente',
+    DECIDE_PAR TEXT,
+    DECIDE_LE TEXT,
+    COMMENTAIRE TEXT
 );
 
 CREATE TABLE IF NOT EXISTS T_BMO_HISTO_STATUT (
@@ -678,6 +694,35 @@ def dossier_pj():
     return Path(DB_PATH).parent / "pieces_sinistres"
 
 
+def migrer_encadrement(conn):
+    """v2.2.0 : l'encadrement du sinistre est simplifie — un champ unique
+    'Nom et prenom' par role (CTX / RUP / DATX) a la place des deux champs
+    Nom + Prenom. Les nouvelles colonnes _CONTACT sont creees si besoin et
+    les anciennes valeurs sont recopiees sans perte (Nom + Prenom concatenez).
+    Idempotent."""
+    colonnes = [ligne[1] for ligne in conn.execute("PRAGMA table_info(SINISTRE)")]
+    if not colonnes:
+        return
+    for prefixe in ("CDTX", "RUP", "DATX"):
+        contact = prefixe + "_CONTACT"
+        if contact not in colonnes:
+            conn.execute(f"ALTER TABLE SINISTRE ADD COLUMN {contact} TEXT")
+        # recopie systématique (et idempotente) des anciens champs Nom +
+        # Prénom encore renseignés sans champ Contact (fiches modifiées
+        # entre deux mises à jour de l'application par exemple).
+        if prefixe + "_NOM" in colonnes:
+            conn.execute(
+                f"""UPDATE SINISTRE SET {contact} =
+                    TRIM(COALESCE({prefixe}_NOM, '') || ' '
+                         || COALESCE({prefixe}_PRENOM, ''))
+                    WHERE {contact} IS NULL
+                      AND COALESCE(TRIM(COALESCE({prefixe}_NOM, '')
+                          || ' ' || COALESCE({prefixe}_PRENOM, '')), '') <> ''""")
+    note = [ligne[1] for ligne in conn.execute("PRAGMA table_info(TERRAIN_IMPORT)")]
+    if note and "NOTE" not in note:
+        conn.execute("ALTER TABLE TERRAIN_IMPORT ADD COLUMN NOTE TEXT")
+
+
 def migrer_sinistres(conn):
     """v2.0.4 : deux adaptations pour les bases creees avant cette version.
     1) R6 : la colonne SIN_TYPE (type de sinistre) est ajoutee a SINISTRE si
@@ -708,6 +753,7 @@ def init_db():
     migrer_fin_vers_remplacement(conn)
     migrer_id2(conn)
     migrer_sinistres(conn)
+    migrer_encadrement(conn)
     for index in INDEXES:
         conn.execute(index)
     for table, rows in SEEDS.items():

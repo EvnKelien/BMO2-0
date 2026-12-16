@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block titre %}Demandes d'exception — BMO 2.0{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <h1>⚖️ Demandes d'import forcé</h1>
+  <a class="bouton secondaire" href="{{ url_for('terrain') }}">Mode déconnecté</a>
+</div>
+
+{% if not lignes %}
+<p class="rien">Aucune demande pour le moment. Les utilisateurs qui ne peuvent
+pas importer une saisie en anomalie peuvent vous la soumettre depuis l'écran
+de vérification du rapatriement ; elle apparaît ici.</p>
+{% else %}
+<p><span class="badge orange">{{ lignes | selectattr('ETAT', 'equalto', 'en attente') | list | length }} en attente</span>
+<span class="badge gris">{{ lignes | rejectattr('ETAT', 'equalto', 'en attente') | list | length }} traitée(s)</span></p>
+
+{% for l in lignes %}
+<div class="demande-exception {% if l.ETAT == 'en attente' %}alerte{% endif %}">
+  <div class="entete-demande">
+    <strong>{{ l.TYPE or '?' }}</strong>
+    {% if l.ETAT == 'en attente' %}<span class="badge orange">en attente</span>
+    {% elif l.ETAT == 'acceptée' %}<span class="badge vert">acceptée</span>
+    {% else %}<span class="badge gris">refusée</span>{% endif %}
+    <small>— demandée par {{ l.DEMANDE_PAR|qui }} le {{ l.DEMANDE_LE|frdate }}
+    (fichier {{ l.FICHIER_NOM or '?' }})</small>
+  </div>
+  <p class="ligne-demande">
+    Équipement : <strong>{{ l.analyse.engin or 'inconnu / hors périmètre' }}</strong>
+    — {{ l.analyse.libelle or 'saisie illisible' }}
+    {% if l.analyse.message %}
+    <br><small class="texte-alerte">⚠ Anomalie signalée : {{ l.analyse.message }}</small>
+    {% endif %}
+  </p>
+  <p class="motif-demande"><strong>Motif du demandeur :</strong> {{ l.MOTIF }}</p>
+  {% if l.ETAT == 'en attente' %}
+  <form class="formulaire form-decision" method="post"
+        action="{{ url_for('demandes_exception_decider', demande_id=l.ID) }}">
+    <input type="hidden" name="jeton" value="{{ jeton_formulaire() }}">
+    <div class="ligne-formulaire">
+      <label class="coche-libre">
+        <input type="radio" name="decision" value="accepter" checked>
+        Accepter et importer (tracé comme import forcé)</label>
+      <label class="coche-libre">
+        <input type="radio" name="decision" value="refuser">
+        Refuser</label>
+    </div>
+    {% if l.TYPE == 'compteur' %}
+    <label>Valeur du compteur à importer (modifiable)
+      <input type="text" name="valeur_corrigee"
+             value="{{ l.analyse.data.valeur if l.analyse.data else '' }}"></label>
+    {% endif %}
+    <label>Commentaire (visible par le demandeur)
+      <input type="text" name="commentaire"
+             placeholder="ex. : validé d'après le carnet moteur"></label>
+    <button class="bouton" type="submit">Enregistrer la décision</button>
+  </form>
+  {% else %}
+  <p class="decision-enregistree">
+    Décision : {{ l.ETAT }} par {{ l.DECIDE_PAR|qui }} le
+    {{ l.DECIDE_LE|frdate }}{% if l.COMMENTAIRE %} — « {{ l.COMMENTAIRE }} »{% endif %}
+  </p>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
