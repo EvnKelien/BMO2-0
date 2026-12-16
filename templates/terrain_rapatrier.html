@@ -14,8 +14,8 @@
 
 {% if ok == 0 %}
 <div class="bandeau-alerte">Aucune ligne à importer : toutes les saisies sont
-des doublons ou des lignes à corriger. Vous pouvez annuler, corriger le fichier
-d'origine et recommencer.</div>
+des doublons ou des lignes en anomalie. Ouvrez « Corriger / traiter cette
+saisie » pour corriger un compteur, ou annulez et recommencez.</div>
 {% endif %}
 
 <form class="formulaire" method="post"
@@ -51,11 +51,8 @@ d'origine et recommencer.</div>
       {% if l.etat == 'conflit' %}
       <tr class="ligne-conflit"><td colspan="6">
         <details class="correction-saisie">
-          <summary>🛠 Corriger cette saisie</summary>
+          <summary>🛠 Corriger / traiter cette saisie</summary>
           <div class="bloc-correction">
-            <label class="coche-libre">
-              <input type="checkbox" name="corriger_{{ loop.index0 }}" value="1">
-              Corriger cette saisie et l'importer</label>
             {% if l.type == 'compteur' %}
             <div class="ligne-formulaire">
               <label>Nouvelle valeur du compteur
@@ -65,13 +62,17 @@ d'origine et recommencer.</div>
                 <input type="date" name="corr_date_{{ loop.index0 }}"
                        value="{{ l.data.date }}"></label>
             </div>
+            <div>
+              <button class="bouton" type="submit" name="maj_{{ loop.index0 }}"
+                      value="1">✔ Mettre à jour la saisie</button>
+            </div>
+            <small>Le bouton ré-analyse la ligne immédiatement : elle passe en
+            « OK » (et se coche) si la correction suffit. Rien n'est importé
+            avant le bouton d'import global.</small>
+            {% else %}
+            <small>Cette saisie ne peut pas être corrigée ici : utilisez
+            l'import forcé ou la demande d'exception ci-dessous.</small>
             {% endif %}
-            <label>Ré-aiguiller vers un autre équipement (ID BMO)
-              <input type="number" name="corr_engin_{{ loop.index0 }}"
-                     value="{{ l.data.engin }}"></label>
-            <small>Cocher « corriger » ré-analyse la ligne avec les valeurs
-            ci-dessus à l'import. Si elle reste
-            en anomalie, elle sera écartée.</small>
             {% if courant and courant.admin %}
             <div class="ligne-formulaire action-exception">
               <label class="coche-libre">

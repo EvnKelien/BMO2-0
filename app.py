@@ -53,7 +53,7 @@ from database import dossier_pj, init_db, sauvegarde_quotidienne
 from fiche_terrain import construire_fiche, VERSION_FICHE
 from import_excel import importer_excel
 
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.2.1"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
@@ -2734,14 +2734,11 @@ def importer_ligne(db, ligne, note=None):
 
 def appliquer_correction(form, idx, saisie):
     """Applique sur une copie de la saisie les corrections saisies sur
-    l'écran de vérification (valeur / date de relevé, ré-aiguillage
-    d'équipement). Renvoie la saisie corrigée."""
+    l'écran de vérification (valeur / date de relevé d'un compteur).
+    Renvoie la saisie corrigée."""
     corrigee = {"uuid": saisie.get("uuid"), "type": saisie.get("type"),
                 "agent": saisie.get("agent"),
                 "data": dict(saisie.get("data") or {})}
-    engin = form.get(f"corr_engin_{idx}", "").strip()
-    if engin:
-        corrigee["data"]["engin"] = engin
     if corrigee["type"] == "compteur":
         valeur = form.get(f"corr_valeur_{idx}", "").strip()
         date = form.get(f"corr_date_{idx}", "").strip()
@@ -2770,6 +2767,34 @@ def terrain_rapatrier_confirmer():
         flash(erreur or "Aucune saisie dans ce fichier.", "erreur")
         return redirect(url_for("terrain"))
     db = get_db()
+    # v2.2.1 : bouton « Mettre à jour la saisie » — ré-analyse immédiate de
+    # la ligne corrigée, SANS rien importer. Le fichier d'échange est
+    # resérialisé avec les valeurs corrigées pour que l'import final parte
+    # bien des valeurs corrigées (une feuille Excel est convertie en fiche
+    # .bmo, seul format ré-éditable ici).
+    maj_idx = next((k[4:] for k in request.form
+                    if k.startswith("maj_") and k[4:].isdigit()), None)
+    if maj_idx is not None and int(maj_idx) < len(saisies):
+        saisies[int(maj_idx)] = appliquer_correction(
+            request.form, maj_idx, saisies[int(maj_idx)])
+        deja_maj = {ligne["UUID"]: ligne["RAPATRIE_LE"] for ligne in db.execute(
+            "SELECT UUID, RAPATRIE_LE FROM TERRAIN_IMPORT")}
+        lignes = [analyser_saisie(db, filtre_atx(), s, deja_maj)
+                  for s in saisies]
+        flash("Saisie mise à jour : vérifiez son nouvel état ci-dessous.",
+              "ok")
+        nom = request.form.get("fichier_nom") or "rapatriement.bmo"
+        if not nom.lower().endswith((".bmo", ".json")):
+            nom = (nom.rsplit(".", 1)[0] + ".bmo") if "." in nom else (nom + ".bmo")
+        contenu_corrige = json.dumps({"version_fiche": 1, "saisies": saisies},
+                                     ensure_ascii=False).encode("utf-8")
+        return render_template(
+            "terrain_rapatrier.html", lignes=lignes,
+            ok=sum(1 for l in lignes if l["etat"] == "ok"),
+            conflits=sum(1 for l in lignes if l["etat"] == "conflit"),
+            doublons=sum(1 for l in lignes if l["etat"] == "doublon"),
+            fichier_b64=base64.b64encode(contenu_corrige).decode("ascii"),
+            fichier_nom=nom)
     deja = {ligne["UUID"] for ligne in db.execute(
         "SELECT UUID FROM TERRAIN_IMPORT")}
     admin = utilisateur_courant()["admin"] if utilisateur_courant() else False

@@ -721,3 +721,35 @@ par mail pré-rempli.
 nouvelle table `DEMANDE_EXCEPTION`, créées automatiquement à l'ouverture.
 Tests : 189 vérifications Python + 33 jsdom + aller-retour .bmo (fiche →
 application) au vert.
+
+## Version 2.2.1 — 16/12/2026 — Rapatriement : correction des saisies repensée (bouton « Mettre à jour la saisie »)
+
+**Contexte** — Deux défauts de l'écran de vérification avant import livré
+en 2.2.0 : (1) le gros bouton d'import n'était pas affiché quand **toutes**
+les lignes étaient en anomalie, ce qui rendait la correction impossible à
+valider ; (2) la correction passait par une case à cocher opaque, sans
+retour visible, et proposait un ré-aiguillage d'équipement inutile.
+
+**Corrigé / changé**
+- Nouveau bouton **« ✔ Mettre à jour la saisie »** dans le bloc de
+  correction de chaque ligne en anomalie : il ré-analyse la ligne
+  immédiatement et ré-affiche l'écran. Ligne corrigée → badge « OK » et
+  case d'import cochée automatiquement ; sinon elle reste orange avec le
+  message à jour et les valeurs saisies conservées. **Rien n'est importé**
+  par ce bouton : l'import reste le bouton global.
+- Le bouton de mise à jour fonctionne même quand aucune ligne n'est
+  importable (fichier 100 % en anomalie) ; dès qu'une ligne devient OK,
+  le bouton d'import global réapparaît.
+- Le fichier d'échange est resérialisé avec les valeurs corrigées :
+  l'import final part des valeurs corrigées (une feuille Excel corrigée
+  est convertie en fiche .bmo).
+- Suppression du ré-aiguillage vers un autre équipement et de la case
+  « Corriger cette saisie ». Les interventions et sinistres en anomalie
+  ne sont pas corrigibles à l'écran : ils passent par « Importer quand
+  même » (admin) ou « Demander à l'administrateur » (agent).
+- « Importer quand même » (admin + motif) et demande d'exception
+  (non-admin + motif) inchangées, ainsi que la règle des doublons.
+
+**Technique** — APP_VERSION 2.2.1. Tests : 194 vérifications Python au
+vert (nouveau scénario : fichier 100 % en anomalie → mise à jour → import
+de la ligne corrigée).
